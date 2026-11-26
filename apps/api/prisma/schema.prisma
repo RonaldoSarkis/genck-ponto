@@ -1,0 +1,266 @@
+// Modelo de dados do Genck Ponto (Fase 1).
+// Hierarquia: Cliente -> Empresa -> Departamento -> Colaborador.
+// Marcações são imutáveis (Portaria MTP 671/2021): correções entram como AjusteMarcacao.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Perfil {
+  ADMIN
+  GESTOR
+  COLABORADOR
+}
+
+enum TipoRep {
+  REP_C // Registrador eletrônico convencional (relógio)
+  REP_A // Registrador alternativo (acordo coletivo)
+  REP_P // Registrador via programa (app/web)
+}
+
+enum OrigemMarcacao {
+  APP
+  WEB
+  RELOGIO
+  IMPORTACAO_AFD
+}
+
+enum TipoAjuste {
+  INCLUSAO
+  DESCONSIDERACAO
+}
+
+model Cliente {
+  id        String   @id @default(uuid())
+  nome      String
+  documento String?
+  ativo     Boolean  @default(true)
+  criadoEm  DateTime @default(now()) @map("criado_em")
+
+  empresas  Empresa[]
+  usuarios  Usuario[]
+  funcoes   Funcao[]
+  horarios  Horario[]
+  feriados  Feriado[]
+  auditoria Auditoria[]
+
+  @@map("clientes")
+}
+
+model Empresa {
+  id           String   @id @default(uuid())
+  clienteId    String   @map("cliente_id")
+  razaoSocial  String   @map("razao_social")
+  nomeFantasia String?  @map("nome_fantasia")
+  cnpj         String
+  cei          String?
+  endereco     String?
+  ativo        Boolean  @default(true)
+  criadoEm     DateTime @default(now()) @map("criado_em")
+
+  cliente       Cliente        @relation(fields: [clienteId], references: [id])
+  departamentos Departamento[]
+  colaboradores Colaborador[]
+  equipamentos  Equipamento[]
+  marcacoes     Marcacao[]
+
+  @@unique([clienteId, cnpj])
+  @@map("empresas")
+}
+
+model Departamento {
+  id        String @id @default(uuid())
+  empresaId String @map("empresa_id")
+  nome      String
+
+  empresa       Empresa       @relation(fields: [empresaId], references: [id])
+  colaboradores Colaborador[]
+
+  @@map("departamentos")
+}
+
+model Funcao {
+  id        String @id @default(uuid())
+  clienteId String @map("cliente_id")
+  nome      String
+
+  cliente       Cliente       @relation(fields: [clienteId], references: [id])
+  colaboradores Colaborador[]
+
+  @@map("funcoes")
+}
+
+model Usuario {
+  id            String   @id @default(uuid())
+  clienteId     String   @map("cliente_id")
+  nome          String
+  email         String   @unique
+  senhaHash     String   @map("senha_hash")
+  perfil        Perfil   @default(GESTOR)
+  colaboradorId String?  @unique @map("colaborador_id")
+  ativo         Boolean  @default(true)
+  criadoEm      DateTime @default(now()) @map("criado_em")
+
+  cliente     Cliente          @relation(fields: [clienteId], references: [id])
+  colaborador Colaborador?     @relation(fields: [colaboradorId], references: [id])
+  ajustes     AjusteMarcacao[]
+
+  @@map("usuarios")
+}
+
+model Colaborador {
+  id             String    @id @default(uuid())
+  empresaId      String    @map("empresa_id")
+  departamentoId String?   @map("departamento_id")
+  funcaoId       String?   @map("funcao_id")
+  horarioId      String?   @map("horario_id")
+  nome           String
+  cpf            String
+  pis            String?
+  matricula      String?
+  email          String?
+  admissao       DateTime  @db.Date
+  demissao       DateTime? @db.Date
+  ativo          Boolean   @default(true)
+  criadoEm       DateTime  @default(now()) @map("criado_em")
+
+  empresa      Empresa          @relation(fields: [empresaId], references: [id])
+  departamento Departamento?    @relation(fields: [departamentoId], references: [id])
+  funcao       Funcao?          @relation(fields: [funcaoId], references: [id])
+  horario      Horario?         @relation(fields: [horarioId], references: [id])
+  usuario      Usuario?
+  marcacoes    Marcacao[]
+  ajustes      AjusteMarcacao[]
+
+  @@unique([empresaId, cpf])
+  @@map("colaboradores")
+}
+
+model Horario {
+  id                 String   @id @default(uuid())
+  clienteId          String   @map("cliente_id")
+  nome               String
+  // Tolerância diária total em minutos (CLT art. 58, §1º: até 10 min/dia)
+  toleranciaMinutos  Int      @default(10) @map("tolerancia_minutos")
+  criadoEm           DateTime @default(now()) @map("criado_em")
+
+  cliente       Cliente       @relation(fields: [clienteId], references: [id])
+  dias          HorarioDia[]
+  colaboradores Colaborador[]
+
+  @@map("horarios")
+}
+
+model HorarioDia {
+  id         String  @id @default(uuid())
+  horarioId  String  @map("horario_id")
+  // 0 = domingo ... 6 = sábado
+  diaSemana  Int     @map("dia_semana")
+  folga      Boolean @default(false)
+  // Horários no formato HH:mm
+  entrada1   String?
+  saida1     String?
+  entrada2   String?
+  saida2     String?
+
+  horario Horario @relation(fields: [horarioId], references: [id], onDelete: Cascade)
+
+  @@unique([horarioId, diaSemana])
+  @@map("horario_dias")
+}
+
+model Feriado {
+  id        String   @id @default(uuid())
+  clienteId String   @map("cliente_id")
+  data      DateTime @db.Date
+  descricao String
+
+  cliente Cliente @relation(fields: [clienteId], references: [id])
+
+  @@unique([clienteId, data])
+  @@map("feriados")
+}
+
+model Equipamento {
+  id          String  @id @default(uuid())
+  empresaId   String  @map("empresa_id")
+  nome        String
+  tipo        TipoRep
+  fabricante  String?
+  modelo      String?
+  numeroSerie String? @map("numero_serie")
+  ip          String?
+  ativo       Boolean @default(true)
+
+  empresa   Empresa    @relation(fields: [empresaId], references: [id])
+  marcacoes Marcacao[]
+
+  @@map("equipamentos")
+}
+
+// Registro original e imutável. Nunca é alterado nem excluído.
+model Marcacao {
+  id            String         @id @default(uuid())
+  empresaId     String         @map("empresa_id")
+  colaboradorId String         @map("colaborador_id")
+  equipamentoId String?        @map("equipamento_id")
+  // Número sequencial de registro, por empresa
+  nsr           Int
+  dataHora      DateTime       @map("data_hora")
+  origem        OrigemMarcacao
+  latitude      Float?
+  longitude     Float?
+  // Encadeamento de integridade: sha256 do registro + hash anterior
+  hash          String
+  hashAnterior  String?        @map("hash_anterior")
+  criadoEm      DateTime       @default(now()) @map("criado_em")
+
+  empresa     Empresa          @relation(fields: [empresaId], references: [id])
+  colaborador Colaborador      @relation(fields: [colaboradorId], references: [id])
+  equipamento Equipamento?     @relation(fields: [equipamentoId], references: [id])
+  ajustes     AjusteMarcacao[]
+
+  @@unique([empresaId, nsr])
+  @@index([colaboradorId, dataHora])
+  @@map("marcacoes")
+}
+
+// Tratamento do ponto: inclusão de marcação ou desconsideração de uma marcação original.
+model AjusteMarcacao {
+  id            String     @id @default(uuid())
+  colaboradorId String     @map("colaborador_id")
+  tipo          TipoAjuste
+  marcacaoId    String?    @map("marcacao_id")
+  dataHora      DateTime?  @map("data_hora")
+  motivo        String
+  autorId       String     @map("autor_id")
+  criadoEm      DateTime   @default(now()) @map("criado_em")
+
+  colaborador Colaborador @relation(fields: [colaboradorId], references: [id])
+  marcacao    Marcacao?   @relation(fields: [marcacaoId], references: [id])
+  autor       Usuario     @relation(fields: [autorId], references: [id])
+
+  @@index([colaboradorId, dataHora])
+  @@map("ajustes_marcacao")
+}
+
+model Auditoria {
+  id         String   @id @default(uuid())
+  clienteId  String   @map("cliente_id")
+  usuarioId  String?  @map("usuario_id")
+  acao       String
+  entidade   String
+  entidadeId String?  @map("entidade_id")
+  dados      Json?
+  criadoEm   DateTime @default(now()) @map("criado_em")
+
+  cliente Cliente @relation(fields: [clienteId], references: [id])
+
+  @@index([clienteId, criadoEm])
+  @@map("auditoria")
+}

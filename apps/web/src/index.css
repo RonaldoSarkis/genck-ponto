@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+/* Identidade visual Genck Soluções (extraída de genck.com.br) */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora", "Inter", ui-sans-serif, sans-serif;
+
+  --color-genck-600: #2044d6; /* azul Genck: ações e destaques */
+  --color-genck-700: #1a37b0;
+  --color-genck-50: #eef2fd;
+  --color-ciano: #00a9e7; /* apoio: realces e informação */
+  --color-marinho: #0a1725; /* fundos escuros */
+  --color-marinho-900: #05101c;
+  --color-fundo: #f3f6fa;
+  --color-borda: #d5dbe4;
+  --color-texto: #0a1725;
+  --color-texto-suave: #4c5969;
+
+  --radius-genck: 0.75rem;
+}
+
+body {
+  @apply bg-fundo text-texto font-sans antialiased;
+}
+
+h1, h2, h3 {
+  @apply font-display;
+}

@@ -1,0 +1,58 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, useAuth } from './auth';
+import { Layout } from './components/Layout';
+import './index.css';
+import { CartaoPonto } from './pages/CartaoPonto';
+import { Colaboradores } from './pages/Colaboradores';
+import { Empresas } from './pages/Empresas';
+import { Horarios } from './pages/Horarios';
+import { Login } from './pages/Login';
+import { MeuPonto } from './pages/MeuPonto';
+import { Painel } from './pages/Painel';
+
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
+
+function Rotas() {
+  const { sessao } = useAuth();
+  if (!sessao) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+  const gestor = sessao.usuario.perfil !== 'COLABORADOR';
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={gestor ? <Painel /> : <Navigate to="/meu-ponto" replace />} />
+        <Route path="meu-ponto" element={<MeuPonto />} />
+        {gestor && (
+          <>
+            <Route path="cartao-ponto" element={<CartaoPonto />} />
+            <Route path="colaboradores" element={<Colaboradores />} />
+            <Route path="horarios" element={<Horarios />} />
+            <Route path="empresas" element={<Empresas />} />
+          </>
+        )}
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrowserRouter>
+          <Rotas />
+        </BrowserRouter>
+      </AuthProvider>
+    </QueryClientProvider>
+  </StrictMode>,
+);
