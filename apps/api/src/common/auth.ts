@@ -10,49 +10,67 @@ import {
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Perfil } from '@prisma/client';
+import type { Request } from 'express';
+import { EventosSegurancaService } from '../seguranca/eventos.service';
+import { JWT_EMISSOR, JWT_PUBLICO, SessoesService, TokenAcesso } from '../seguranca/sessoes.service';
 
-export interface UsuarioLogado {
-  sub: string;
-  clienteId: string;
-  perfil: Perfil;
-  colaboradorId: string | null;
-  nome: string;
-}
+export type UsuarioLogado = TokenAcesso;
 
 const PUBLICO = 'rota-publica';
 const PERFIS = 'perfis';
+const SEM_MFA = 'permitir-sem-mfa';
 
 /** Rota acessível sem autenticação. */
 export const Publico = () => SetMetadata(PUBLICO, true);
-/** Restringe a rota aos perfis informados. */
+/** Restringe a rota aos perfis informados (menor privilégio). */
 export const Perfis = (...perfis: Perfil[]) => SetMetadata(PERFIS, perfis);
+/** Rota liberada antes de concluir o MFA (só para configurar o próprio MFA e sair). */
+export const PermitirSemMfa = () => SetMetadata(SEM_MFA, true);
 
-export const Usuario = createParamDecorator(
-  (_: unknown, ctx: ExecutionContext): UsuarioLogado => ctx.switchToHttp().getRequest().usuario,
-);
+export const Usuario = createParamDecorator((_: unknown, ctx: ExecutionContext): UsuarioLogado => ctx.switchToHttp().getRequest().usuario);
+
+export const contextoDe = (req: Request) => ({ ip: req.ip, userAgent: req.headers['user-agent'] });
 
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
     private readonly reflector: Reflector,
+    private readonly sessoes: SessoesService,
+    private readonly eventos: EventosSegurancaService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const alvos = [ctx.getHandler(), ctx.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(PUBLICO, alvos)) return true;
 
-    const req = ctx.switchToHttp().getRequest();
+    const req = ctx.switchToHttp().getRequest<Request & { usuario?: UsuarioLogado }>();
     const [tipo, token] = (req.headers.authorization ?? '').split(' ');
     if (tipo !== 'Bearer' || !token) throw new UnauthorizedException('Sessão não informada');
+
+    let usuario: UsuarioLogado;
     try {
-      req.usuario = await this.jwt.verifyAsync<UsuarioLogado>(token);
+      usuario = await this.jwt.verifyAsync<UsuarioLogado>(token, { algorithms: ['HS256'], issuer: JWT_EMISSOR, audience: JWT_PUBLICO });
     } catch {
       throw new UnauthorizedException('Sessão expirada ou inválida');
     }
+    // Sessão revogada (logout, troca de senha, suspeita de roubo) deixa de valer na hora.
+    if (!usuario.sid || !(await this.sessoes.sessaoValida(usuario.sid, usuario.sub))) {
+      throw new UnauthorizedException('Sessão encerrada');
+    }
+    req.usuario = usuario;
+
+    if (!usuario.mfa && !this.reflector.getAllAndOverride<boolean>(SEM_MFA, alvos)) {
+      throw new ForbiddenException({ codigo: 'MFA_OBRIGATORIO', mensagem: 'Configure a verificação em duas etapas para continuar' });
+    }
 
     const perfis = this.reflector.getAllAndOverride<Perfil[]>(PERFIS, alvos);
-    if (perfis?.length && !perfis.includes(req.usuario.perfil)) {
+    if (perfis?.length && !perfis.includes(usuario.perfil)) {
+      await this.eventos.registrar('ACESSO_NEGADO', contextoDe(req), {
+        usuarioId: usuario.sub,
+        clienteId: usuario.clienteId,
+        detalhes: { rota: `${req.method} ${req.route?.path ?? req.path}`, perfil: usuario.perfil },
+      });
       throw new ForbiddenException('Seu perfil não tem acesso a esta função');
     }
     return true;

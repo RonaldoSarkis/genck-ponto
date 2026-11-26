@@ -1,6 +1,6 @@
 /**
  * Dados de demonstração para desenvolvimento local.
- * Usuários criados (senha de desenvolvimento definida em SEED_SENHA, padrão "genck123"):
+ * Usuários criados (senha definida em SEED_SENHA; se ausente, uma senha aleatória é gerada e exibida uma única vez):
  *   admin@genck.local        perfil ADMIN
  *   colaborador@genck.local  perfil COLABORADOR (vinculado a "Ana Souza")
  * Nunca rode este seed em produção.
@@ -8,9 +8,11 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
+import { randomBytes } from 'node:crypto';
 
 const prisma = new PrismaClient();
-const SENHA = process.env.SEED_SENHA ?? 'genck123';
+const SENHA = process.env.SEED_SENHA ?? randomBytes(12).toString('base64url');
+const ARGON2 = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
 
 async function main() {
   if (process.env.NODE_ENV === 'production') throw new Error('Seed de demonstração bloqueado em produção');
@@ -67,7 +69,7 @@ async function main() {
     );
   }
 
-  const senhaHash = await argon2.hash(SENHA);
+  const senhaHash = await argon2.hash(SENHA, ARGON2);
   await prisma.usuario.create({
     data: { clienteId: cliente.id, nome: 'Administrador Genck', email: 'admin@genck.local', senhaHash, perfil: 'ADMIN' },
   });
@@ -84,6 +86,7 @@ async function main() {
   await prisma.feriado.create({ data: { clienteId: cliente.id, data: new Date('2026-12-25'), descricao: 'Natal' } });
 
   console.log('Seed aplicado: admin@genck.local e colaborador@genck.local');
+  if (!process.env.SEED_SENHA) console.log(`Senha gerada para os dois usuários (anote, não será exibida de novo): ${SENHA}`);
 }
 
 main()

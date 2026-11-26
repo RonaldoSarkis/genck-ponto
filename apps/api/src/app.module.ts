@@ -1,6 +1,7 @@
 import { Global, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AuditoriaService } from './auditoria/auditoria.service';
 import { AuthController } from './auth/auth.controller';
 import { CartaoController } from './cartao/cartao.controller';
@@ -13,21 +14,27 @@ import { HorariosController } from './horarios/horarios.controller';
 import { MarcacoesController } from './marcacoes/marcacoes.controller';
 import { MarcacoesService } from './marcacoes/marcacoes.service';
 import { PrismaService } from './prisma/prisma.service';
-
-const segredo = process.env.JWT_SECRET;
-if (!segredo) throw new Error('Defina JWT_SECRET no arquivo .env');
+import { config } from './seguranca/config';
+import { EventosSegurancaService } from './seguranca/eventos.service';
+import { LimiteGuard } from './seguranca/limite.guard';
+import { SegurancaController } from './seguranca/seguranca.controller';
+import { SessoesService } from './seguranca/sessoes.service';
 
 @Global()
 @Module({
   imports: [
     JwtModule.register({
       global: true,
-      secret: segredo,
-      signOptions: { expiresIn: (process.env.JWT_EXPIRES_IN ?? '8h') as `${number}h` },
+      secret: config().JWT_SECRET,
+      signOptions: { algorithm: 'HS256' },
+      verifyOptions: { algorithms: ['HS256'] },
     }),
+    // Limite geral por IP: 120 requisições por minuto. Rotas sensíveis têm limites próprios.
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
   ],
   controllers: [
     AuthController,
+    SegurancaController,
     DashboardController,
     EmpresasController,
     ColaboradoresController,
@@ -35,6 +42,15 @@ if (!segredo) throw new Error('Defina JWT_SECRET no arquivo .env');
     MarcacoesController,
     CartaoController,
   ],
-  providers: [PrismaService, AuditoriaService, MarcacoesService, CartaoService, { provide: APP_GUARD, useClass: AuthGuard }],
+  providers: [
+    PrismaService,
+    AuditoriaService,
+    EventosSegurancaService,
+    SessoesService,
+    MarcacoesService,
+    CartaoService,
+    { provide: APP_GUARD, useClass: LimiteGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
+  ],
 })
 export class AppModule {}

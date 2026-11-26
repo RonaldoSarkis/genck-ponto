@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Query, ParseUUIDPipe } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
@@ -21,6 +21,11 @@ const ColaboradorSchema = z.object({
   admissao: z.coerce.date(),
 });
 
+const FiltroSchema = z.object({
+  busca: z.string().trim().max(100).optional(),
+  empresaId: z.string().uuid().optional().or(z.literal('').transform(() => undefined)),
+});
+
 @Controller('colaboradores')
 @Perfis('ADMIN', 'GESTOR')
 export class ColaboradoresController {
@@ -30,7 +35,8 @@ export class ColaboradoresController {
   ) {}
 
   @Get()
-  listar(@Usuario() u: UsuarioLogado, @Query('busca') busca?: string, @Query('empresaId') empresaId?: string) {
+  listar(@Usuario() u: UsuarioLogado, @Query(new ZodPipe(FiltroSchema)) filtro: z.infer<typeof FiltroSchema>) {
+    const { busca, empresaId } = filtro;
     return this.prisma.colaborador.findMany({
       where: {
         empresa: { clienteId: u.clienteId },
@@ -45,7 +51,7 @@ export class ColaboradoresController {
   }
 
   @Get(':id')
-  async obter(@Usuario() u: UsuarioLogado, @Param('id') id: string) {
+  async obter(@Usuario() u: UsuarioLogado, @Param('id', new ParseUUIDPipe()) id: string) {
     const c = await this.prisma.colaborador.findFirst({ where: { id, empresa: { clienteId: u.clienteId } } });
     if (!c) throw new NotFoundException('Colaborador não encontrado');
     return c;
@@ -62,14 +68,14 @@ export class ColaboradoresController {
   @Patch(':id')
   async atualizar(
     @Usuario() u: UsuarioLogado,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
     @Body(new ZodPipe(ColaboradorSchema.partial().extend({ demissao: z.coerce.date().nullish(), ativo: z.boolean().optional() })))
     dados: Partial<z.infer<typeof ColaboradorSchema>> & { demissao?: Date | null; ativo?: boolean },
   ) {
     await this.obter(u, id);
     if (dados.empresaId) await this.garantirEmpresa(u, dados.empresaId);
     const c = await this.prisma.colaborador.update({ where: { id }, data: dados });
-    await this.auditoria.registrar(u, 'atualizar', 'colaborador', id, JSON.parse(JSON.stringify(dados)));
+    await this.auditoria.registrar(u, 'atualizar', 'colaborador', id, dados);
     return c;
   }
 

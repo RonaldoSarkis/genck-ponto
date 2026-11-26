@@ -11,5 +11,11 @@
     "lint": "pnpm -r lint",
     "db:migrate": "pnpm --filter @genck/api prisma:migrate",
     "db:seed": "pnpm --filter @genck/api prisma:seed"
+  },
+  "pnpm": {
+    "overrides": {
+      "deepmerge-ts": "^8.0.0",
+      "effect": "^3.22.1"
+    }
   }
 }

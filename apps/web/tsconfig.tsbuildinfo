@@ -1,1 +1,0 @@
-{"root":["./src/api.ts","./src/auth.tsx","./src/main.tsx","./src/components/Layout.tsx","./src/components/Logo.tsx","./src/components/ui.tsx","./src/pages/CartaoPonto.tsx","./src/pages/Colaboradores.tsx","./src/pages/Empresas.tsx","./src/pages/Horarios.tsx","./src/pages/Login.tsx","./src/pages/MeuPonto.tsx","./src/pages/Painel.tsx","./src/pages/tipos.ts"],"version":"5.9.3"}

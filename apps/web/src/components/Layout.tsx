@@ -48,7 +48,7 @@ export function Layout() {
         <div className="border-t border-white/10 pt-4">
           <div className="px-3 text-sm font-medium">{sessao!.usuario.nome}</div>
           <div className="px-3 text-xs text-white/50">{sessao!.usuario.email}</div>
-          <button onClick={sair} className="mt-3 flex w-full items-center gap-3 rounded-genck px-3 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white">
+          <button onClick={() => sair()} className="mt-3 flex w-full items-center gap-3 rounded-genck px-3 py-2 text-sm text-white/70 hover:bg-white/5 hover:text-white">
             <LogOut size={18} /> Sair
           </button>
         </div>

@@ -112,7 +112,7 @@ export class MarcacoesService {
         autorId: u.sub,
       },
     });
-    await this.auditoria.registrar(u, 'ajustar', 'marcacao', ajuste.id, JSON.parse(JSON.stringify(dados)));
+    await this.auditoria.registrar(u, 'ajustar', 'marcacao', ajuste.id, dados);
     return ajuste;
   }
 

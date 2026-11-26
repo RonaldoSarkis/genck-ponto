@@ -1,4 +1,5 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Post, ParseUUIDPipe } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { z } from 'zod';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
@@ -24,6 +25,7 @@ export class MarcacoesController {
 
   /** "Meu ponto": o próprio colaborador registra a marcação (REP-P). */
   @Post('registrar')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   registrar(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(RegistrarSchema)) dados: z.infer<typeof RegistrarSchema>) {
     if (!u.colaboradorId) throw new ForbiddenException('Seu usuário não está vinculado a um colaborador');
     return this.marcacoes.registrar({ ...dados, colaboradorId: u.colaboradorId, clienteId: u.clienteId });
@@ -37,7 +39,7 @@ export class MarcacoesController {
 
   @Get('integridade/:empresaId')
   @Perfis('ADMIN', 'GESTOR')
-  integridade(@Usuario() u: UsuarioLogado, @Param('empresaId') empresaId: string) {
+  integridade(@Usuario() u: UsuarioLogado, @Param('empresaId', new ParseUUIDPipe()) empresaId: string) {
     return this.marcacoes.verificarIntegridade(u.clienteId, empresaId);
   }
 }

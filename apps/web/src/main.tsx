@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './auth';
 import { Layout } from './components/Layout';
 import './index.css';
 import { CartaoPonto } from './pages/CartaoPonto';
+import { ConfigurarMfa } from './pages/ConfigurarMfa';
 import { Colaboradores } from './pages/Colaboradores';
 import { Empresas } from './pages/Empresas';
 import { Horarios } from './pages/Horarios';
@@ -16,12 +17,20 @@ import { Painel } from './pages/Painel';
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
 function Rotas() {
-  const { sessao } = useAuth();
+  const { sessao, carregando } = useAuth();
+  if (carregando) return null;
   if (!sessao) {
     return (
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+  if (sessao.usuario.mfaPendente) {
+    return (
+      <Routes>
+        <Route path="*" element={<ConfigurarMfa />} />
       </Routes>
     );
   }

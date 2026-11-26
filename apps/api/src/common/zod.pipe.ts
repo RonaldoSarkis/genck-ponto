@@ -1,9 +1,9 @@
 import { BadRequestException, PipeTransform } from '@nestjs/common';
-import { ZodSchema } from 'zod';
+import { ZodType } from 'zod';
 
 /** Valida o corpo/consulta da requisição com um schema zod. */
 export class ZodPipe<T> implements PipeTransform<unknown, T> {
-  constructor(private readonly schema: ZodSchema<T>) {}
+  constructor(private readonly schema: ZodType<T>) {}
   transform(valor: unknown): T {
     const r = this.schema.safeParse(valor);
     if (!r.success) {

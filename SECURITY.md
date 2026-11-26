@@ -1,0 +1,90 @@
+# Segurança do Genck Ponto
+
+Este documento descreve as proteções implementadas, como foram verificadas, os riscos que ainda existem e o que falta fazer antes de colocar o sistema em produção.
+
+> Nenhum sistema é 100% seguro. Este documento lista evidências (testes automatizados e verificações) para cada proteção, e também os limites conhecidos. Ele não substitui um teste de invasão feito por uma empresa independente, recomendado antes de atender clientes externos.
+
+## Como reportar uma vulnerabilidade
+
+Não abra issue pública. Envie os detalhes diretamente para a equipe da Genck Soluções pelo canal interno de segurança.
+
+## 1. Proteções implementadas e como foram verificadas
+
+| Área | Proteção | Evidência |
+|---|---|---|
+| Senhas | Argon2id (m=19 MiB, t=2, p=1, recomendação OWASP). Nunca em texto puro. | Teste e2e confere o prefixo `$argon2id$` no banco |
+| Login | Mesma mensagem e mesmo tempo de resposta para e-mail inexistente e senha errada | Teste e2e "não revela se o e-mail existe" |
+| Força bruta | Bloqueio da conta por 15 min após 5 falhas; limite de 5 logins/min por IP; alerta `ALERTA_FORCA_BRUTA` após 20 falhas do mesmo IP em 15 min | Teste e2e de bloqueio |
+| MFA | TOTP (RFC 6238) obrigatório para administradores e gestores; códigos não reutilizáveis; 8 códigos de recuperação de uso único guardados como hash | Testes com os vetores oficiais da RFC e testes e2e do fluxo |
+| Segredo do MFA | Cifrado com AES-256-GCM; a chave fica fora do banco (`DATA_ENCRYPTION_KEY`) | Testes de cifragem, de adulteração e e2e confirmando que o banco não guarda o segredo aberto |
+| Sessão | Token de acesso de 15 min só na memória da aba. Renovação por cookie `httpOnly`, `Secure`, `SameSite=Strict`, caminho restrito. Rotação a cada uso; reutilização de um token antigo encerra todas as sessões (indício de roubo). Sessão máxima de 12 h. Saída e revogação valem na hora. | Testes e2e; verificação no navegador de que `localStorage` e `document.cookie` ficam vazios |
+| CSRF | Rotas com cookie exigem cabeçalho próprio + origem permitida + SameSite=Strict. As demais rotas usam token Bearer, que outro site não consegue enviar. | Teste e2e com e sem o cabeçalho e com origem maliciosa |
+| XSS | React escapa todo conteúdo; nenhum `dangerouslySetInnerHTML`; CSP restrita no nginx (só recursos do próprio domínio); token fora do `localStorage` | Teste e2e com `<script>` gravado como texto; revisão do código |
+| SQL Injection | Todas as consultas via Prisma com parâmetros; a única consulta SQL manual usa template parametrizado | Teste e2e com payload de injeção na busca |
+| Entrada de dados | Validação com zod em todo corpo e consulta; IDs validados como UUID; limite de 100 kB por requisição | Testes e2e (UUID inválido → 400, corpo grande → 413) |
+| Cabeçalhos HTTP | Helmet (HSTS, CSP, nosniff, frame, referrer), `Cache-Control: no-store`, sem `X-Powered-By` | Teste e2e de cabeçalhos |
+| CORS | Somente as origens configuradas; em produção só `https://` | Teste e2e com origem desconhecida |
+| Autorização | Perfis ADMIN / GESTOR / COLABORADOR por rota (menor privilégio); acesso negado vira evento de segurança | Teste e2e: colaborador recebe 403 nas rotas de gestão |
+| Isolamento entre clientes | Toda consulta filtra pelo cliente do usuário logado | Teste e2e: cliente A recebe 404 ao ler, alterar ou usar dados do cliente B |
+| Integridade do ponto | Marcações com NSR sequencial e hash encadeado; gatilhos no banco impedem alterar ou apagar marcações, auditoria e eventos de segurança | Teste e2e tentando UPDATE/DELETE direto no banco |
+| Privacidade em logs | CPF, PIS, senhas, tokens e segredos removidos antes de gravar auditoria e logs; e-mail mascarado | Testes unitários e e2e (nenhum evento contém a senha) |
+| Serviços externos | Fontes servidas pelo próprio sistema (antes vinham do Google Fonts, que recebia o IP de cada usuário); QR do MFA gerado no navegador | Verificação no navegador: zero requisições para outros domínios |
+| Configuração | O servidor se recusa a subir com segredo fraco, chave inválida, banco sem TLS em produção, CORS sem https ou MFA desligado em produção | Testado manualmente na inicialização |
+| Dependências | 0 vulnerabilidades conhecidas (`pnpm audit`); verificação a cada build no CI; Dependabot semanal | Saída do `pnpm audit` |
+| Segredos no código | `.env` fora do Git; varredura do histórico com gitleaks no CI | gitleaks: nenhum vazamento no histórico |
+| Análise de código | CodeQL (consultas `security-extended`) a cada push e semanalmente | Fluxo `.github/workflows/codeql.yml` |
+
+## 2. Vulnerabilidades encontradas na auditoria da versão anterior (todas corrigidas)
+
+| # | Problema | Risco | Correção |
+|---|---|---|---|
+| 1 | Token de sessão salvo no `localStorage` | Alto: um XSS roubaria a sessão | Token só em memória + cookie httpOnly |
+| 2 | Token válido por 8 h sem como revogar | Alto | Token de 15 min + sessões revogáveis |
+| 3 | Sem limite de tentativas de login | Alto: força bruta | Bloqueio por conta + limite por IP + alerta |
+| 4 | Sem MFA | Alto | TOTP obrigatório para gestores |
+| 5 | CORS aceitava qualquer origem se a variável faltasse | Médio | Lista obrigatória, só https em produção |
+| 6 | Sem cabeçalhos de segurança | Médio | Helmet + nginx com CSP |
+| 7 | Segredo JWT de exemplo aceito | Alto | Validação na inicialização |
+| 8 | Tempo de resposta revelava e-mails cadastrados | Baixo | Hash fictício |
+| 9 | Auditoria gravava dados enviados, inclusive CPF | Médio (LGPD) | Sanitização |
+| 10 | Google Fonts recebia o IP dos usuários | Baixo (LGPD) | Fontes locais |
+| 11 | 10 vulnerabilidades em dependências (2 críticas em ferramentas de teste, 1 alta no validador usado em produção) | Alto | Atualizações; remoção do Nest CLI |
+| 12 | Parâmetros sem validação de formato | Baixo | UUID e limites de tamanho |
+| 13 | Banco local exposto em todas as interfaces com senha padrão | Médio | Porta só em 127.0.0.1 |
+| 14 | Seed com senha fixa e fraca | Médio | Senha aleatória ou definida por variável |
+| 15 | Auditoria podia ser apagada | Médio | Gatilhos de somente inclusão |
+
+## 3. Riscos e limitações que ainda existem
+
+1. **Isolamento entre clientes depende do código da aplicação.** Está testado, mas ainda não existe Row Level Security no PostgreSQL como segunda barreira. Recomendado antes de cadastrar clientes externos.
+2. **CPF, PIS, nomes e localização não são cifrados campo a campo.** Ficam protegidos pela criptografia em disco do RDS (KMS), TLS e controle de acesso. Cifrar por campo quebraria a busca e a unicidade; dá para adicionar depois com índice cego.
+3. **O limite de requisições fica na memória de cada servidor.** Com mais de uma instância, ele precisa passar para o Redis.
+4. **Nada foi implantado ainda.** WAF, GuardDuty, alarmes do CloudWatch, criptografia do RDS, Secrets Manager e backups automáticos precisam ser configurados e verificados no deploy.
+5. **Os scripts de backup cifrado ainda não foram testados na AWS.** É preciso um teste de restauração antes do uso real, e depois todo mês.
+6. **O TOTP não resiste a phishing em tempo real.** Chaves de acesso (passkeys/WebAuthn) seriam mais fortes; ficam como evolução.
+7. **Ainda não existem cadastro de usuários nem "esqueci minha senha".** A política de senha (mínimo de 12 caracteres e checagem de senhas vazadas) entra junto com essas telas.
+8. **Se duas abas renovarem a sessão no mesmo instante, o usuário pode ser desconectado.** É efeito colateral da detecção de roubo de sessão: afeta só a praticidade, não a segurança.
+9. **As GitHub Actions estão fixadas por versão, não por hash de commit.** O Dependabot acompanha as atualizações.
+10. **Ainda não houve teste de invasão independente.**
+
+## 4. Checklist de produção
+
+- [ ] `NODE_ENV=production`, `JWT_SECRET` (48+ bytes aleatórios) e `DATA_ENCRYPTION_KEY` vindos do AWS Secrets Manager
+- [ ] RDS com criptografia KMS, backups automáticos de 30 dias com restauração ponto a ponto, acesso só pela rede privada, `sslmode=verify-full`
+- [ ] Papéis do banco de `infra/banco/papeis.sql`: a aplicação roda com `genck_app`, sem permissão de DDL
+- [ ] nginx com `infra/nginx/genck-ponto.conf`, TLS 1.2+ e certificado válido
+- [ ] `TRUST_PROXY` igual ao número de proxies à frente da API
+- [ ] AWS WAF (regras gerenciadas), GuardDuty e alarmes do CloudWatch para `ALERTA_FORCA_BRUTA` e `SESSAO_REUTILIZADA`
+- [ ] Backup lógico diário com `infra/backup/backup.sh` num bucket com versionamento e Object Lock; chave privada do age guardada fora da AWS
+- [ ] Teste de restauração com `infra/backup/restaurar.sh`, seguido da verificação de integridade das marcações
+- [ ] MFA ativo em todas as contas administrativas: AWS (raiz e IAM), GitHub e registrador de domínio
+- [ ] Teste de invasão independente antes de atender clientes externos
+
+## 5. Como rodar as verificações
+
+```bash
+pnpm audit --audit-level=moderate      # dependências
+pnpm lint && pnpm test                 # tipos e testes unitários (inclui TOTP e cifragem)
+pnpm --filter @genck/api build
+pnpm --filter @genck/api test:e2e      # testes de segurança ponta a ponta (cria e apaga um banco temporário)
+```

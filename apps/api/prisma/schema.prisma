@@ -106,9 +106,22 @@ model Usuario {
   ativo         Boolean  @default(true)
   criadoEm      DateTime @default(now()) @map("criado_em")
 
+  // Proteção contra força bruta
+  tentativasFalhas Int       @default(0) @map("tentativas_falhas")
+  bloqueadoAte     DateTime? @map("bloqueado_ate")
+  ultimoLoginEm    DateTime? @map("ultimo_login_em")
+
+  // MFA (TOTP). O segredo fica cifrado com AES-256-GCM (chave fora do banco).
+  mfaAtivo               Boolean  @default(false) @map("mfa_ativo")
+  mfaSegredoCifrado      String?  @map("mfa_segredo_cifrado")
+  mfaUltimoPasso         Int?     @map("mfa_ultimo_passo")
+  // Hashes SHA-256 dos códigos de recuperação ainda não usados
+  mfaCodigosRecuperacao  String[] @default([]) @map("mfa_codigos_recuperacao")
+
   cliente     Cliente          @relation(fields: [clienteId], references: [id])
   colaborador Colaborador?     @relation(fields: [colaboradorId], references: [id])
   ajustes     AjusteMarcacao[]
+  sessoes     Sessao[]
 
   @@map("usuarios")
 }
@@ -263,4 +276,39 @@ model Auditoria {
 
   @@index([clienteId, criadoEm])
   @@map("auditoria")
+}
+
+// Sessão de login. Só o hash SHA-256 do token de renovação é guardado.
+model Sessao {
+  id          String    @id @default(uuid())
+  usuarioId   String    @map("usuario_id")
+  tokenHash   String    @unique @map("token_hash")
+  mfaVerificado Boolean @default(false) @map("mfa_verificado")
+  criadoEm    DateTime  @default(now()) @map("criado_em")
+  expiraEm    DateTime  @map("expira_em")
+  revogadaEm  DateTime? @map("revogada_em")
+  ip          String?
+  userAgent   String?   @map("user_agent")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId])
+  @@map("sessoes")
+}
+
+// Eventos de segurança (login, bloqueios, MFA, acessos negados). Somente inclusão.
+model EventoSeguranca {
+  id        String   @id @default(uuid())
+  clienteId String?  @map("cliente_id")
+  usuarioId String?  @map("usuario_id")
+  tipo      String
+  ip        String?
+  userAgent String?  @map("user_agent")
+  detalhes  Json?
+  criadoEm  DateTime @default(now()) @map("criado_em")
+
+  @@index([tipo, criadoEm])
+  @@index([ip, criadoEm])
+  @@index([clienteId, criadoEm])
+  @@map("eventos_seguranca")
 }

@@ -1,4 +1,4 @@
-import { Controller, ForbiddenException, Get, Param, Query } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Param, Query, ParseUUIDPipe } from '@nestjs/common';
 import { z } from 'zod';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
@@ -21,7 +21,7 @@ export class CartaoController {
   @Perfis('ADMIN', 'GESTOR')
   doColaborador(
     @Usuario() u: UsuarioLogado,
-    @Param('colaboradorId') colaboradorId: string,
+    @Param('colaboradorId', new ParseUUIDPipe()) colaboradorId: string,
     @Query(new ZodPipe(PeriodoSchema)) p: z.infer<typeof PeriodoSchema>,
   ) {
     return this.cartao.gerar(u.clienteId, colaboradorId, p.inicio, p.fim);
