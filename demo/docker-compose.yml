@@ -1,0 +1,53 @@
+# Demo local do Genck Ponto. Use os scripts iniciar.ps1 (Windows) ou iniciar.sh (Linux/macOS),
+# que geram senhas e chaves aleatórias em demo/.env.demo antes de subir.
+name: genck-ponto-demo
+
+services:
+  banco:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: genck
+      POSTGRES_PASSWORD: ${DEMO_SENHA_BANCO:?rode o script iniciar}
+      POSTGRES_DB: genck_ponto
+    volumes:
+      - dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U genck -d genck_ponto"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    # Sem porta publicada: o banco só é acessível pela API, dentro da rede do Docker.
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://genck:${DEMO_SENHA_BANCO}@banco:5432/genck_ponto?schema=public
+      JWT_SECRET: ${DEMO_JWT_SECRET:?rode o script iniciar}
+      DATA_ENCRYPTION_KEY: ${DEMO_CHAVE_DADOS:?rode o script iniciar}
+      SEED_SENHA: ${DEMO_SENHA_USUARIOS:?rode o script iniciar}
+      CORS_ORIGIN: http://localhost:8080
+      TRUST_PROXY: 1
+      MFA_OBRIGATORIO_GESTORES: "true"
+      npm_config_cache: /tmp/npm
+      HOME: /tmp
+    depends_on:
+      banco:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+
+    security_opt: ["no-new-privileges:true"]
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:8080:8080" # acessível só neste computador
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  dados:

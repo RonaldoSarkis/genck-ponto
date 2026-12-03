@@ -17,7 +17,7 @@ export interface EntradaApuracao {
   toleranciaMinutos: number;
 }
 
-export type Situacao = 'NORMAL' | 'FALTA' | 'FOLGA' | 'FERIADO' | 'INCOMPLETO' | 'SEM_HORARIO' | 'FUTURO';
+export type Situacao = 'NORMAL' | 'FALTA' | 'FOLGA' | 'FERIADO' | 'INCOMPLETO' | 'SEM_HORARIO' | 'FUTURO' | 'EM_ANDAMENTO';
 
 export interface ResultadoApuracao {
   previstoMin: number;
@@ -69,6 +69,12 @@ export const DIA_FUTURO: ResultadoApuracao = {
   situacao: 'FUTURO',
   inconsistente: false,
 };
+
+/** Dia de hoje: mostra o que já foi trabalhado, sem cobrar falta nem apontar inconsistência antes do fim do dia. */
+export function apurarDiaEmAndamento(e: EntradaApuracao): ResultadoApuracao {
+  const r = apurarDia(e);
+  return { ...r, extrasMin: 0, debitoMin: 0, inconsistente: false, situacao: 'EM_ANDAMENTO' };
+}
 
 /**
  * Apura um dia de trabalho.

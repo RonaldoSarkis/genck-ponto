@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { apurarDia, DIA_FUTURO, ResultadoApuracao } from '../apuracao/apuracao';
+import { apurarDia, apurarDiaEmAndamento, DIA_FUTURO, ResultadoApuracao } from '../apuracao/apuracao';
 import { datasEntre, diaSemanaDe, minParaHhmm, partesLocais } from '../apuracao/tempo';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -66,12 +66,14 @@ export class CartaoService {
         data < colaborador.admissao.toISOString().slice(0, 10) ||
         (colaborador.demissao && data > colaborador.demissao.toISOString().slice(0, 10));
 
-      const apuracao: ResultadoApuracao = data > hoje && !lista.length ? DIA_FUTURO : apurarDia({
+      const entrada = {
         marcacoes: lista.filter((m) => !m.desconsiderada).map((m) => m.minutos),
         jornada: foraDoContrato ? { folga: true } : jornadaDia,
         feriado: feriadosSet.has(data),
         toleranciaMinutos: colaborador.horario?.toleranciaMinutos ?? 10,
-      });
+      };
+      const apuracao: ResultadoApuracao =
+        data > hoje && !lista.length ? DIA_FUTURO : data === hoje ? apurarDiaEmAndamento(entrada) : apurarDia(entrada);
       totais.previstoMin += apuracao.previstoMin;
       totais.trabalhadoMin += apuracao.trabalhadoMin;
       totais.extrasMin += apuracao.extrasMin;

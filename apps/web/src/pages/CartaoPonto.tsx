@@ -35,11 +35,16 @@ const SITUACAO: Record<string, { rotulo: string; cor: 'cinza' | 'azul' | 'verde'
   INCOMPLETO: { rotulo: 'Incompleto', cor: 'amarelo' },
   SEM_HORARIO: { rotulo: 'Sem horário', cor: 'cinza' },
   FUTURO: { rotulo: '–', cor: 'cinza' },
+  EM_ANDAMENTO: { rotulo: 'Hoje', cor: 'azul' },
 };
 
-function mesAtual() {
+/** Mês exibido ao abrir: o atual, ou o anterior nos primeiros dias do mês (quando ainda há pouco a ver). */
+function mesInicial() {
   const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-  return hoje.slice(0, 7);
+  if (Number(hoje.slice(8, 10)) > 7) return hoje.slice(0, 7);
+  const d = new Date(`${hoje.slice(0, 7)}-01T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - 1);
+  return d.toISOString().slice(0, 7);
 }
 function limites(mes: string) {
   const [a, m] = mes.split('-').map(Number);
@@ -51,7 +56,7 @@ export function CartaoPonto() {
   const qc = useQueryClient();
   const { data: colaboradores = [] } = useQuery({ queryKey: ['colaboradores', ''], queryFn: () => api<Colaborador[]>('/colaboradores?busca=') });
   const [colaboradorId, setColaboradorId] = useState('');
-  const [mes, setMes] = useState(mesAtual);
+  const [mes, setMes] = useState(mesInicial);
   const { inicio, fim } = limites(mes);
   const id = colaboradorId || colaboradores[0]?.id;
 

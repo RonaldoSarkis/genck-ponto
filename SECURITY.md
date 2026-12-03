@@ -53,6 +53,8 @@ Não abra issue pública. Envie os detalhes diretamente para a equipe da Genck S
 | 13 | Banco local exposto em todas as interfaces com senha padrão | Médio | Porta só em 127.0.0.1 |
 | 14 | Seed com senha fixa e fraca | Médio | Senha aleatória ou definida por variável |
 | 15 | Auditoria podia ser apagada | Médio | Gatilhos de somente inclusão |
+| 16 | Configuração do nginx: cabeçalhos de segurança sumiam nas rotas com `add_header` próprio (descoberto nos testes da demo) | Médio | Cabeçalhos incluídos em cada `location` |
+| 17 | `cross-spawn` com injeção de comando no Windows (alerta publicado depois da primeira auditoria) | Crítico (só na instalação) | Versão corrigida forçada |
 
 ## 3. Riscos e limitações que ainda existem
 

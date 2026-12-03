@@ -23,7 +23,11 @@ apps/
 - Cartão de ponto mensal com apuração diária: horas previstas e trabalhadas, extras, débitos, faltas, inconsistências, adicional noturno com hora reduzida e tolerância diária (CLT art. 58, §1º)
 - Painel com resumo do dia e trilha de auditoria
 
-## Como rodar localmente
+## Demo para testar no seu computador
+
+Veja [demo/LEIA-ME.md](demo/LEIA-ME.md): sobe tudo com um comando (Docker Desktop), já com dados de exemplo.
+
+## Como rodar localmente (desenvolvimento)
 
 Requisitos: Node 22, pnpm 10 e Docker (ou um PostgreSQL 16 local).
 

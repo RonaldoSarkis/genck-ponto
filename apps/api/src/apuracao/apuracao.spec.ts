@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apurarDia, JornadaDia } from './apuracao';
+import { apurarDia, apurarDiaEmAndamento, JornadaDia } from './apuracao';
 import { hhmmParaMin as m, minParaHhmm, partesLocais } from './tempo';
 
 const comercial: JornadaDia = { folga: false, entrada1: '08:00', saida1: '12:00', entrada2: '13:00', saida2: '17:00' };
@@ -46,6 +46,13 @@ describe('apurarDia', () => {
     const r = apurarDia({ marcacoes: [m('18:00'), m('23:00')], jornada: { folga: false, entrada1: '18:00', saida1: '23:00' }, feriado: false, toleranciaMinutos: 10 });
     expect(r.noturnoMin).toBe(60);
     expect(r.noturnoReduzidoMin).toBe(69);
+  });
+});
+
+describe('apurarDiaEmAndamento', () => {
+  it('não cobra falta nem aponta inconsistência no dia de hoje', () => {
+    const r = apurarDiaEmAndamento({ marcacoes: [m('08:00')], jornada: comercial, feriado: false, toleranciaMinutos: 10 });
+    expect(r).toMatchObject({ situacao: 'EM_ANDAMENTO', debitoMin: 0, inconsistente: false });
   });
 });
 
