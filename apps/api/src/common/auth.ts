@@ -19,6 +19,7 @@ export type UsuarioLogado = TokenAcesso;
 const PUBLICO = 'rota-publica';
 const PERFIS = 'perfis';
 const SEM_MFA = 'permitir-sem-mfa';
+const COM_SENHA_PROVISORIA = 'permitir-senha-provisoria';
 
 /** Rota acessível sem autenticação. */
 export const Publico = () => SetMetadata(PUBLICO, true);
@@ -26,6 +27,8 @@ export const Publico = () => SetMetadata(PUBLICO, true);
 export const Perfis = (...perfis: Perfil[]) => SetMetadata(PERFIS, perfis);
 /** Rota liberada antes de concluir o MFA (só para configurar o próprio MFA e sair). */
 export const PermitirSemMfa = () => SetMetadata(SEM_MFA, true);
+/** Rota liberada enquanto o usuário ainda usa senha provisória (só ver o próprio perfil, trocar a senha e sair). */
+export const PermitirSenhaProvisoria = () => SetMetadata(COM_SENHA_PROVISORIA, true);
 
 export const Usuario = createParamDecorator((_: unknown, ctx: ExecutionContext): UsuarioLogado => ctx.switchToHttp().getRequest().usuario);
 
@@ -59,6 +62,10 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('Sessão encerrada');
     }
     req.usuario = usuario;
+
+    if (usuario.trocarSenha && !this.reflector.getAllAndOverride<boolean>(COM_SENHA_PROVISORIA, alvos)) {
+      throw new ForbiddenException({ codigo: 'TROCA_SENHA_OBRIGATORIA', mensagem: 'Defina uma senha nova para continuar' });
+    }
 
     if (!usuario.mfa && !this.reflector.getAllAndOverride<boolean>(SEM_MFA, alvos)) {
       throw new ForbiddenException({ codigo: 'MFA_OBRIGATORIO', mensagem: 'Configure a verificação em duas etapas para continuar' });

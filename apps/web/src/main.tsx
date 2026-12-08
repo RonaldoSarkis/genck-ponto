@@ -12,7 +12,10 @@ import { Empresas } from './pages/Empresas';
 import { Horarios } from './pages/Horarios';
 import { Login } from './pages/Login';
 import { MeuPonto } from './pages/MeuPonto';
+import { MinhaConta } from './pages/MinhaConta';
 import { Painel } from './pages/Painel';
+import { TrocarSenha } from './pages/TrocarSenha';
+import { Usuarios } from './pages/Usuarios';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
@@ -24,6 +27,13 @@ function Rotas() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+  if (sessao.usuario.trocarSenha) {
+    return (
+      <Routes>
+        <Route path="*" element={<TrocarSenha />} />
       </Routes>
     );
   }
@@ -40,6 +50,7 @@ function Rotas() {
       <Route element={<Layout />}>
         <Route index element={gestor ? <Painel /> : <Navigate to="/meu-ponto" replace />} />
         <Route path="meu-ponto" element={<MeuPonto />} />
+        <Route path="minha-conta" element={<MinhaConta />} />
         {gestor && (
           <>
             <Route path="cartao-ponto" element={<CartaoPonto />} />
@@ -48,6 +59,7 @@ function Rotas() {
             <Route path="empresas" element={<Empresas />} />
           </>
         )}
+        {sessao.usuario.perfil === 'ADMIN' && <Route path="usuarios" element={<Usuarios />} />}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

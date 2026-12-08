@@ -1,11 +1,11 @@
-import { Body, Controller, ForbiddenException, Get, HttpCode, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, HttpCode, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Throttle } from '@nestjs/throttler';
 import { Usuario as UsuarioDb } from '@prisma/client';
 import * as argon2 from 'argon2';
 import type { CookieOptions, Request, Response } from 'express';
 import { z } from 'zod';
-import { contextoDe, PermitirSemMfa, Publico, Usuario, UsuarioLogado } from '../common/auth';
+import { contextoDe, PermitirSemMfa, PermitirSenhaProvisoria, Publico, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
 import { PrismaService } from '../prisma/prisma.service';
 import { config, producao } from '../seguranca/config';
@@ -13,6 +13,7 @@ import { cifrar, decifrar, sha256, tokenAleatorio } from '../seguranca/cripto';
 import { EventosSegurancaService } from '../seguranca/eventos.service';
 import { verificarOrigem } from '../seguranca/origem';
 import { JWT_EMISSOR, JWT_PUBLICO, SessoesService } from '../seguranca/sessoes.service';
+import { problemasDaSenha, SENHA_MAX } from '../seguranca/senha';
 import { novoSegredoTotp, uriOtpauth, verificarTotp } from '../seguranca/totp';
 
 /** Parâmetros Argon2id (recomendação OWASP: m=19 MiB, t=2, p=1). */
@@ -32,6 +33,7 @@ const LoginSchema = z.object({
   senha: z.string().min(1, 'Campo obrigatório').max(256),
 });
 const MfaSchema = z.object({ desafio: z.string().min(10).max(2000), codigo: z.string().trim().min(6).max(20) });
+const TrocaSenhaSchema = z.object({ senhaAtual: z.string().min(1, 'Campo obrigatório').max(256), novaSenha: z.string().min(1, 'Campo obrigatório').max(SENHA_MAX + 1) });
 const CodigoSchema = z.object({ codigo: z.string().trim().regex(/^\d{6}$/, 'Código de 6 dígitos') });
 
 const cookieOpcoes = (expira?: Date): CookieOptions => ({
@@ -142,8 +144,40 @@ export class AuthController {
 
   @Get('me')
   @PermitirSemMfa()
+  @PermitirSenhaProvisoria()
   me(@Usuario() u: UsuarioLogado) {
-    return { id: u.sub, nome: u.nome, perfil: u.perfil, colaboradorId: u.colaboradorId, mfa: u.mfa };
+    return { id: u.sub, nome: u.nome, perfil: u.perfil, colaboradorId: u.colaboradorId, mfa: u.mfa, trocarSenha: u.trocarSenha };
+  }
+
+  /**
+   * Troca da própria senha. Exige a senha atual (erros contam para o bloqueio), aplica a política
+   * de senha e encerra todas as outras sessões do usuário.
+   */
+  @Post('senha')
+  @PermitirSemMfa()
+  @PermitirSenhaProvisoria()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(200)
+  async trocarSenha(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Usuario() u: UsuarioLogado, @Body(new ZodPipe(TrocaSenhaSchema)) dados: z.infer<typeof TrocaSenhaSchema>) {
+    const ctx = contextoDe(req);
+    const usuario = await this.prisma.usuario.findUniqueOrThrow({ where: { id: u.sub } });
+    if (!(await argon2.verify(usuario.senhaHash, dados.senhaAtual))) {
+      await this.registrarFalha(usuario, ctx);
+      throw new UnauthorizedException('Senha atual incorreta');
+    }
+    const problemas = problemasDaSenha(dados.novaSenha, { email: usuario.email, nome: usuario.nome });
+    if (dados.novaSenha === dados.senhaAtual) problemas.unshift('A senha nova precisa ser diferente da atual.');
+    if (problemas.length) throw new BadRequestException({ mensagem: problemas[0], erros: problemas.map((mensagem) => ({ campo: 'novaSenha', mensagem })) });
+
+    const sessaoAtual = await this.prisma.sessao.findUnique({ where: { id: u.sid }, select: { mfaVerificado: true } });
+    const atualizado = await this.prisma.usuario.update({
+      where: { id: u.sub },
+      data: { senhaHash: await argon2.hash(dados.novaSenha, ARGON2), trocarSenha: false, senhaAlteradaEm: new Date(), tentativasFalhas: 0 },
+    });
+    await this.eventos.registrar('SENHA_ALTERADA', ctx, { usuarioId: u.sub, clienteId: u.clienteId, detalhes: { provisoria: usuario.trocarSenha } });
+    // Quem tinha a senha antiga (ou um token roubado) perde o acesso. Esta aba recebe uma sessão nova.
+    await this.sessoes.encerrarTodas(u.sub);
+    return this.concluirLogin(atualizado, !!sessaoAtual?.mfaVerificado, ctx, res, false);
   }
 
   /** Passo 1 do MFA: gera um segredo novo (fica pendente até ser confirmado). */
@@ -218,6 +252,7 @@ export class AuthController {
       colaboradorId: u.colaboradorId,
       mfaAtivo: u.mfaAtivo,
       mfaPendente: this.sessoes.exigeMfa(u) && !u.mfaAtivo,
+      trocarSenha: u.trocarSenha,
     };
   }
 }

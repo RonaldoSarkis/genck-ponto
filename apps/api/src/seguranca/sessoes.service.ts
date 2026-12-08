@@ -20,6 +20,8 @@ export interface TokenAcesso {
   nome: string;
   /** true quando a sessão passou pelo MFA, ou quando o perfil não exige MFA. */
   mfa: boolean;
+  /** Senha provisória: só libera a troca de senha até ela ser definida. */
+  trocarSenha: boolean;
 }
 
 @Injectable()
@@ -59,6 +61,7 @@ export class SessoesService {
       colaboradorId: u.colaboradorId,
       nome: u.nome,
       mfa: mfaVerificado || !this.exigeMfa(u),
+      trocarSenha: u.trocarSenha,
     };
     return this.jwt.signAsync(payload, {
       expiresIn: `${ACESSO_MINUTOS}m`,

@@ -19,6 +19,7 @@ import { EventosSegurancaService } from './seguranca/eventos.service';
 import { LimiteGuard } from './seguranca/limite.guard';
 import { SegurancaController } from './seguranca/seguranca.controller';
 import { SessoesService } from './seguranca/sessoes.service';
+import { UsuariosController } from './usuarios/usuarios.controller';
 
 @Global()
 @Module({
@@ -41,6 +42,7 @@ import { SessoesService } from './seguranca/sessoes.service';
     HorariosController,
     MarcacoesController,
     CartaoController,
+    UsuariosController,
   ],
   providers: [
     PrismaService,

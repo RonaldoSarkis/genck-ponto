@@ -28,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     aoEventosDeSessao(
       () => aplicarSessao(null),
       () => setSessao((s) => (s ? { ...s, usuario: { ...s.usuario, mfaPendente: true } as UsuarioSessao } : s)),
+      () => setSessao((s) => (s ? { ...s, usuario: { ...s.usuario, trocarSenha: true } as UsuarioSessao } : s)),
     );
     // Restaura a sessão pelo cookie httpOnly (se existir) ao abrir o painel.
     renovarSessao()

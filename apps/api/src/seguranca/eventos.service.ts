@@ -17,7 +17,13 @@ export type TipoEvento =
   | 'CSRF_BLOQUEADO'
   | 'ACESSO_NEGADO'
   | 'LIMITE_EXCEDIDO'
-  | 'ALERTA_FORCA_BRUTA';
+  | 'ALERTA_FORCA_BRUTA'
+  | 'SENHA_ALTERADA'
+  | 'SENHA_REDEFINIDA'
+  | 'MFA_REDEFINIDO'
+  | 'USUARIO_CRIADO'
+  | 'USUARIO_ALTERADO'
+  | 'USUARIO_DESBLOQUEADO';
 
 export interface Contexto {
   ip?: string;

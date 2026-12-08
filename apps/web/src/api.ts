@@ -12,6 +12,7 @@ export interface UsuarioSessao {
   colaboradorId: string | null;
   mfaAtivo: boolean;
   mfaPendente: boolean;
+  trocarSenha: boolean;
 }
 
 export interface Sessao {
@@ -24,13 +25,15 @@ const CSRF = { 'x-genck-ponto': '1' };
 let tokenAcesso: string | null = null;
 let aoPerderSessao: () => void = () => {};
 let aoExigirMfa: () => void = () => {};
+let aoExigirTrocaSenha: () => void = () => {};
 
 export function definirToken(t: string | null) {
   tokenAcesso = t;
 }
-export function aoEventosDeSessao(perder: () => void, exigirMfa: () => void) {
+export function aoEventosDeSessao(perder: () => void, exigirMfa: () => void, exigirTrocaSenha: () => void) {
   aoPerderSessao = perder;
   aoExigirMfa = exigirMfa;
+  aoExigirTrocaSenha = exigirTrocaSenha;
 }
 
 export class ErroApi extends Error {
@@ -88,10 +91,12 @@ export async function api<T>(caminho: string, opcoes: RequestInit = {}, tentarRe
     return (await ler(resp)) as T;
   } catch (e) {
     if (e instanceof ErroApi && e.codigo === 'MFA_OBRIGATORIO') aoExigirMfa();
+    if (e instanceof ErroApi && e.codigo === 'TROCA_SENHA_OBRIGATORIA') aoExigirTrocaSenha();
     throw e;
   }
 }
 
+export const patch = <T,>(caminho: string, dados: unknown) => api<T>(caminho, { method: 'PATCH', body: JSON.stringify(dados) });
 export const post = <T,>(caminho: string, dados?: unknown) => api<T>(caminho, { method: 'POST', body: dados === undefined ? undefined : JSON.stringify(dados) });
 
 export const fmt = {

@@ -48,6 +48,7 @@ model Cliente {
   horarios  Horario[]
   feriados  Feriado[]
   auditoria Auditoria[]
+  justificativas Justificativa[]
 
   @@map("clientes")
 }
@@ -68,6 +69,7 @@ model Empresa {
   colaboradores Colaborador[]
   equipamentos  Equipamento[]
   marcacoes     Marcacao[]
+  importacoes   ImportacaoAfd[]
 
   @@unique([clienteId, cnpj])
   @@map("empresas")
@@ -111,6 +113,10 @@ model Usuario {
   bloqueadoAte     DateTime? @map("bloqueado_ate")
   ultimoLoginEm    DateTime? @map("ultimo_login_em")
 
+  // Senha provisória (criada ou redefinida pelo administrador): obriga a troca no próximo acesso.
+  trocarSenha      Boolean   @default(false) @map("trocar_senha")
+  senhaAlteradaEm  DateTime? @map("senha_alterada_em")
+
   // MFA (TOTP). O segredo fica cifrado com AES-256-GCM (chave fora do banco).
   mfaAtivo               Boolean  @default(false) @map("mfa_ativo")
   mfaSegredoCifrado      String?  @map("mfa_segredo_cifrado")
@@ -122,6 +128,9 @@ model Usuario {
   colaborador Colaborador?     @relation(fields: [colaboradorId], references: [id])
   ajustes     AjusteMarcacao[]
   sessoes     Sessao[]
+  importacoes ImportacaoAfd[]
+  abonos      Abono[]          @relation("AbonoAutor")
+  abonosCancelados Abono[]     @relation("AbonoCancelador")
 
   @@map("usuarios")
 }
@@ -149,6 +158,7 @@ model Colaborador {
   usuario      Usuario?
   marcacoes    Marcacao[]
   ajustes      AjusteMarcacao[]
+  abonos       Abono[]
 
   @@unique([empresaId, cpf])
   @@map("colaboradores")
@@ -210,9 +220,11 @@ model Equipamento {
   ip          String?
   ativo       Boolean @default(true)
 
-  empresa   Empresa    @relation(fields: [empresaId], references: [id])
-  marcacoes Marcacao[]
+  empresa     Empresa         @relation(fields: [empresaId], references: [id])
+  marcacoes   Marcacao[]
+  importacoes ImportacaoAfd[]
 
+  @@unique([empresaId, numeroSerie])
   @@map("equipamentos")
 }
 
@@ -231,14 +243,20 @@ model Marcacao {
   // Encadeamento de integridade: sha256 do registro + hash anterior
   hash          String
   hashAnterior  String?        @map("hash_anterior")
+  // Marcações importadas de AFD: NSR no relógio de origem e o lote de importação
+  nsrOrigem     Int?           @map("nsr_origem")
+  importacaoId  String?        @map("importacao_id")
   criadoEm      DateTime       @default(now()) @map("criado_em")
 
   empresa     Empresa          @relation(fields: [empresaId], references: [id])
   colaborador Colaborador      @relation(fields: [colaboradorId], references: [id])
   equipamento Equipamento?     @relation(fields: [equipamentoId], references: [id])
+  importacao  ImportacaoAfd?   @relation(fields: [importacaoId], references: [id])
   ajustes     AjusteMarcacao[]
 
   @@unique([empresaId, nsr])
+  // Impede importar duas vezes o mesmo registro do mesmo relógio
+  @@unique([equipamentoId, nsrOrigem])
   @@index([colaboradorId, dataHora])
   @@map("marcacoes")
 }
@@ -311,4 +329,70 @@ model EventoSeguranca {
   @@index([ip, criadoEm])
   @@index([clienteId, criadoEm])
   @@map("eventos_seguranca")
+}
+
+// Lote de importação de arquivo AFD (Portaria 671). O arquivo em si não é guardado, só o hash.
+model ImportacaoAfd {
+  id             String   @id @default(uuid())
+  empresaId      String   @map("empresa_id")
+  equipamentoId  String   @map("equipamento_id")
+  autorId        String   @map("autor_id")
+  nomeArquivo    String   @map("nome_arquivo")
+  hashArquivo    String   @map("hash_arquivo")
+  layout         String
+  totalRegistros Int      @map("total_registros")
+  importadas     Int
+  duplicadas     Int
+  semColaborador Int      @map("sem_colaborador")
+  invalidas      Int
+  // Resumo dos problemas (linha + motivo), sem CPF/PIS completos
+  avisos         Json?
+  criadoEm       DateTime @default(now()) @map("criado_em")
+
+  empresa     Empresa     @relation(fields: [empresaId], references: [id])
+  equipamento Equipamento @relation(fields: [equipamentoId], references: [id])
+  autor       Usuario     @relation(fields: [autorId], references: [id])
+  marcacoes   Marcacao[]
+
+  @@index([empresaId, criadoEm])
+  @@map("importacoes_afd")
+}
+
+// Motivos de ausência (atestado, folga compensatória...). "abona" = conta como tempo trabalhado.
+model Justificativa {
+  id        String  @id @default(uuid())
+  clienteId String  @map("cliente_id")
+  nome      String
+  abona     Boolean @default(true)
+  ativo     Boolean @default(true)
+
+  cliente Cliente @relation(fields: [clienteId], references: [id])
+  abonos  Abono[]
+
+  @@unique([clienteId, nome])
+  @@map("justificativas")
+}
+
+// Justificativa lançada num dia do colaborador. Não é apagada: o cancelamento fica registrado.
+model Abono {
+  id              String    @id @default(uuid())
+  colaboradorId   String    @map("colaborador_id")
+  justificativaId String    @map("justificativa_id")
+  data            DateTime  @db.Date
+  // Dia inteiro quando inicio/fim são nulos; senão, período HH:mm dentro do dia
+  inicio          String?
+  fim             String?
+  observacao      String?
+  autorId         String    @map("autor_id")
+  criadoEm        DateTime  @default(now()) @map("criado_em")
+  canceladoEm     DateTime? @map("cancelado_em")
+  canceladoPorId  String?   @map("cancelado_por_id")
+
+  colaborador   Colaborador   @relation(fields: [colaboradorId], references: [id])
+  justificativa Justificativa @relation(fields: [justificativaId], references: [id])
+  autor         Usuario       @relation("AbonoAutor", fields: [autorId], references: [id])
+  canceladoPor  Usuario?      @relation("AbonoCancelador", fields: [canceladoPorId], references: [id])
+
+  @@index([colaboradorId, data])
+  @@map("abonos")
 }
