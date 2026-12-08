@@ -42,6 +42,7 @@ No primeiro acesso do administrador, leia o código QR com o aplicativo autentic
 - **Relatórios:** escolha novembro de 2026 para ver o resumo do período (exporta CSV para o Excel) e o **espelho de ponto** pronto para imprimir ou salvar em PDF.
 - **Feriados:** clique em "Incluir nacionais" para cadastrar os feriados nacionais de qualquer ano.
 - **Usuários:** crie um acesso. O sistema gera uma **senha provisória** que aparece uma única vez. Saia, entre com ela e veja a troca obrigatória de senha. Senhas fracas (curtas, comuns, com o nome ou o e-mail) são recusadas.
+- **Esqueci minha senha:** na tela de login, clique em "Esqueci minha senha" e informe `colaborador@demo.genck`. A demo não manda e-mail para a internet: a mensagem aparece na caixa de teste em **http://localhost:8025**. Abra o link, crie a senha nova (ela vale para esse usuário a partir daí).
 - Tente errar a senha 5 vezes: a conta fica bloqueada por 15 minutos. O administrador pode desbloquear em **Usuários**.
 
 ## Atualizar para uma versão nova da demo

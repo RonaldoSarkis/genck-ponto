@@ -25,6 +25,7 @@ for _ in $(seq 1 90); do
 done
 echo
 echo "Genck Ponto (demo) pronto em http://localhost:8080"
+echo "Caixa de e-mail de teste:      http://localhost:8025"
 echo "Administrador: admin@demo.genck | Colaborador: colaborador@demo.genck"
 echo "Senha (as duas): $(grep DEMO_SENHA_USUARIOS .env.demo | cut -d= -f2)"
 echo "Para parar: docker compose --env-file demo/.env.demo -f demo/docker-compose.yml down"

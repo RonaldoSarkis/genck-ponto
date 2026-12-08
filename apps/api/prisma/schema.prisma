@@ -129,6 +129,7 @@ model Usuario {
   ajustes     AjusteMarcacao[]
   sessoes     Sessao[]
   importacoes ImportacaoAfd[]
+  redefinicoes RedefinicaoSenha[]
   abonos      Abono[]          @relation("AbonoAutor")
   abonosCancelados Abono[]     @relation("AbonoCancelador")
 
@@ -395,4 +396,20 @@ model Abono {
 
   @@index([colaboradorId, data])
   @@map("abonos")
+}
+
+// Pedido de "esqueci minha senha". Só o hash SHA-256 do token do link é guardado.
+model RedefinicaoSenha {
+  id        String    @id @default(uuid())
+  usuarioId String    @map("usuario_id")
+  tokenHash String    @unique @map("token_hash")
+  criadoEm  DateTime  @default(now()) @map("criado_em")
+  expiraEm  DateTime  @map("expira_em")
+  usadoEm   DateTime? @map("usado_em")
+  ip        String?
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId, criadoEm])
+  @@map("redefinicoes_senha")
 }

@@ -23,9 +23,21 @@ const Esquema = z
       .default('true')
       .transform((v) => v === 'true'),
     LIMITE_LOGIN_POR_MINUTO: z.coerce.number().int().positive().default(5),
+    // E-mail ("esqueci minha senha"). Sem SMTP_HOST, a recuperação por e-mail fica desligada.
+    APP_URL: z.url().optional(),
+    SMTP_HOST: z.string().min(1).optional(),
+    SMTP_PORT: z.coerce.number().int().positive().default(587),
+    SMTP_USER: z.string().optional(),
+    SMTP_PASS: z.string().optional(),
+    SMTP_FROM: z.string().min(3).default('Genck Ponto <nao-responda@genck.com.br>'),
+    // starttls (porta 587), tls (porta 465) ou nenhum (só para servidor de testes local)
+    SMTP_TLS: z.enum(['starttls', 'tls', 'nenhum']).default('starttls'),
   })
   .superRefine((c, ctx) => {
+    if (c.SMTP_HOST && !c.APP_URL) ctx.addIssue({ code: 'custom', message: 'Com e-mail ligado, informe APP_URL (endereço do painel, usado no link)', path: ['APP_URL'] });
     if (c.NODE_ENV !== 'production') return;
+    if (c.SMTP_HOST && c.SMTP_TLS === 'nenhum') ctx.addIssue({ code: 'custom', message: 'Em produção o e-mail precisa de TLS', path: ['SMTP_TLS'] });
+    if (c.APP_URL && !c.APP_URL.startsWith('https://')) ctx.addIssue({ code: 'custom', message: 'Em produção APP_URL precisa ser https://', path: ['APP_URL'] });
     if (EXEMPLOS.includes(c.JWT_SECRET)) ctx.addIssue({ code: 'custom', message: 'JWT_SECRET de exemplo em produção', path: ['JWT_SECRET'] });
     if (!/sslmode=(require|verify-ca|verify-full)/.test(c.DATABASE_URL))
       ctx.addIssue({ code: 'custom', message: 'Em produção a conexão com o banco deve usar TLS (sslmode=require ou verify-full)', path: ['DATABASE_URL'] });

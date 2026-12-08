@@ -10,6 +10,8 @@ import { FeriadosController } from './feriados/feriados.controller';
 import { JustificativasController } from './justificativas/justificativas.controller';
 import { RelatoriosController } from './relatorios/relatorios.controller';
 import { AuthController } from './auth/auth.controller';
+import { RecuperacaoController } from './auth/recuperacao.controller';
+import { EmailService } from './seguranca/email.service';
 import { CartaoController } from './cartao/cartao.controller';
 import { CartaoService } from './cartao/cartao.service';
 import { ColaboradoresController } from './colaboradores/colaboradores.controller';
@@ -41,6 +43,7 @@ import { UsuariosController } from './usuarios/usuarios.controller';
   ],
   controllers: [
     AuthController,
+    RecuperacaoController,
     SegurancaController,
     DashboardController,
     EmpresasController,
@@ -63,6 +66,7 @@ import { UsuariosController } from './usuarios/usuarios.controller';
     MarcacoesService,
     CartaoService,
     AfdService,
+    EmailService,
     { provide: APP_GUARD, useClass: LimiteGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

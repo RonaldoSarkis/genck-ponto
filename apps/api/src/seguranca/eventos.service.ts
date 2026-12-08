@@ -23,7 +23,10 @@ export type TipoEvento =
   | 'MFA_REDEFINIDO'
   | 'USUARIO_CRIADO'
   | 'USUARIO_ALTERADO'
-  | 'USUARIO_DESBLOQUEADO';
+  | 'USUARIO_DESBLOQUEADO'
+  | 'RECUPERACAO_SOLICITADA'
+  | 'RECUPERACAO_CONCLUIDA'
+  | 'RECUPERACAO_INVALIDA';
 
 export interface Contexto {
   ip?: string;

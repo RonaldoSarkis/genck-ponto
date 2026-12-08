@@ -59,6 +59,7 @@ $senha = (Get-Content $arquivo | Where-Object { $_ -like 'DEMO_SENHA_USUARIOS=*'
 Write-Host ''
 Write-Host '=============================================' -ForegroundColor Green
 Write-Host ' Genck Ponto (demo) pronto em http://localhost:8080' -ForegroundColor Green
+Write-Host ' Caixa de e-mail de teste:      http://localhost:8025'
 Write-Host '=============================================' -ForegroundColor Green
 Write-Host ' Administrador: admin@demo.genck'
 Write-Host ' Colaborador:   colaborador@demo.genck'

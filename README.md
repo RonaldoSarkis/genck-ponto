@@ -22,9 +22,9 @@ apps/
 - Ajustes por **inclusão** ou **desconsideração**, sempre com motivo e autor
 - Cartão de ponto mensal com apuração diária: horas previstas e trabalhadas, extras, débitos, faltas, inconsistências, adicional noturno com hora reduzida e tolerância diária (CLT art. 58, §1º)
 - Painel com resumo do dia e trilha de auditoria
-- **Usuários**: cadastro de acessos pelo administrador, senha provisória com troca obrigatória, política de senha (NIST 800-63B), redefinir senha ou MFA, desbloquear
+- **Usuários**: "esqueci minha senha" por e-mail, cadastro de acessos pelo administrador, senha provisória com troca obrigatória, política de senha (NIST 800-63B), redefinir senha ou MFA, desbloquear
 - **Feriados**: cadastro e inclusão automática dos feriados nacionais do ano
-- **Relógios (REP)** e **importação de AFD** nos layouts da Portaria 671 e da antiga 1.510, com conferência de CNPJ e número de série e sem duplicar registros
+- **Relógios (REP)** e **importação de AFD** nos layouts da Portaria 671 e da antiga 1.510, com conferência de CRC-16, CNPJ e número de série e sem duplicar registros
 - **Justificativas e abonos** (atestado, declaração, folga compensatória...) por dia, período ou faixa de horário
 - **Relatórios**: resumo do período com exportação CSV e espelho de ponto para impressão/PDF
 

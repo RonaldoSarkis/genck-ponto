@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import { Layout } from './components/Layout';
 import './index.css';
@@ -18,6 +18,7 @@ import { MeuPonto } from './pages/MeuPonto';
 import { MinhaConta } from './pages/MinhaConta';
 import { Painel } from './pages/Painel';
 import { Relatorios } from './pages/Relatorios';
+import { EsqueciSenha, RedefinirSenha } from './pages/RecuperarSenha';
 import { TrocarSenha } from './pages/TrocarSenha';
 import { Usuarios } from './pages/Usuarios';
 
@@ -25,11 +26,16 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, ref
 
 function Rotas() {
   const { sessao, carregando } = useAuth();
+  const local = useLocation();
+  // O link do e-mail funciona mesmo com alguém logado neste navegador.
+  if (local.pathname === '/redefinir-senha') return <RedefinirSenha />;
   if (carregando) return null;
   if (!sessao) {
     return (
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/esqueci-senha" element={<EsqueciSenha />} />
+        <Route path="/redefinir-senha" element={<RedefinirSenha />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );

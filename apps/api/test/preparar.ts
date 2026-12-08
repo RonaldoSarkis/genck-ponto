@@ -19,7 +19,13 @@ export async function setup() {
     CORS_ORIGIN: 'http://localhost:5173',
     MFA_OBRIGATORIO_GESTORES: 'true',
     LIMITE_LOGIN_POR_MINUTO: '1000',
+    LIMITE_RECUPERACAO_POR_MINUTO: '1000',
     SEED_SENHA: 'Senha-De-Teste-123!',
+    // Servidor SMTP de mentira, aberto pelo teste de recuperação de senha
+    APP_URL: 'http://localhost:5173',
+    SMTP_HOST: '127.0.0.1',
+    SMTP_PORT: '2525',
+    SMTP_TLS: 'nenhum',
   };
   execSync(`psql "${URL_ADMIN}" -c "CREATE DATABASE ${NOME_BANCO}"`, { stdio: 'ignore' });
   process.env.URL_BANCO_TESTE = URL_TESTE;

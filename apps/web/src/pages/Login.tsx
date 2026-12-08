@@ -1,6 +1,8 @@
 import { Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
 import { useAuth } from '../auth';
 import { Botao } from '../components/ui';
 import { Logo } from '../components/Logo';
@@ -15,6 +17,7 @@ export function Login() {
   const [verSenha, setVerSenha] = useState(false);
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
+  const { data: opcoes } = useQuery({ queryKey: ['opcoes-recuperacao'], queryFn: () => api<{ recuperacaoPorEmail: boolean }>('/auth/recuperar') });
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -92,7 +95,15 @@ export function Login() {
           <Botao type="submit" disabled={carregando} className="w-full">
             {carregando ? 'Verificando...' : desafio ? 'Confirmar código' : 'Entrar'}
           </Botao>
-          <p className="text-center text-xs text-texto-suave">Esqueceu a senha? Fale com o administrador da sua empresa.</p>
+          {opcoes?.recuperacaoPorEmail ? (
+            <p className="text-center text-sm">
+              <Link to="/esqueci-senha" className="font-medium text-genck-600 hover:underline">
+                Esqueci minha senha
+              </Link>
+            </p>
+          ) : (
+            <p className="text-center text-xs text-texto-suave">Esqueceu a senha? Fale com o administrador da sua empresa.</p>
+          )}
         </form>
       </div>
       <div className="relative hidden overflow-hidden bg-marinho lg:flex lg:flex-col lg:justify-center lg:px-16">

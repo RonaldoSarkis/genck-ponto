@@ -30,11 +30,19 @@ services:
       CORS_ORIGIN: http://localhost:8080
       TRUST_PROXY: 1
       MFA_OBRIGATORIO_GESTORES: "true"
+      # E-mails da demo vão para a caixa de teste (Mailpit), não para a internet.
+      APP_URL: http://localhost:8080
+      SMTP_HOST: email
+      SMTP_PORT: "1025"
+      SMTP_TLS: nenhum
+      SMTP_FROM: Genck Ponto (demo) <nao-responda@demo.genck>
       npm_config_cache: /tmp/npm
       HOME: /tmp
     depends_on:
       banco:
         condition: service_healthy
+      email:
+        condition: service_started
     read_only: true
     tmpfs: [/tmp]
 
@@ -47,6 +55,16 @@ services:
     depends_on: [api]
     ports:
       - "127.0.0.1:8080:8080" # acessível só neste computador
+    security_opt: ["no-new-privileges:true"]
+
+  # Caixa de e-mail de teste: mostra os e-mails do "esqueci minha senha" em http://localhost:8025.
+  # Não entrega nada para fora: as mensagens ficam só aqui.
+  email:
+    image: axllent/mailpit:v1.34
+    environment:
+      MP_MAX_MESSAGES: 200
+    ports:
+      - "127.0.0.1:8025:8025" # caixa de e-mail, acessível só neste computador
     security_opt: ["no-new-privileges:true"]
 
 volumes:
