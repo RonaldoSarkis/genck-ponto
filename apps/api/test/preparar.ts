@@ -1,4 +1,4 @@
-import { ChildProcess, execSync, spawn } from 'node:child_process';
+import { ChildProcess, execFileSync, execSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 
 export const PORTA = 3100;
@@ -6,6 +6,7 @@ let servidor: ChildProcess | undefined;
 // Cada execução usa um banco novo e descartável, criado aqui e removido no final.
 const NOME_BANCO = `genck_ponto_teste_${Date.now()}`;
 const URL_ADMIN = process.env.DATABASE_URL_ADMIN ?? 'postgresql://genck:genck@localhost:5432/postgres';
+if (!/^postgres(ql)?:\/\/[^\s"'`;|&$]+$/.test(URL_ADMIN)) throw new Error('DATABASE_URL_ADMIN inválida');
 const URL_TESTE = URL_ADMIN.replace(/\/[^/?]+(\?|$)/, `/${NOME_BANCO}$1`);
 
 export async function setup() {
@@ -27,7 +28,8 @@ export async function setup() {
     SMTP_PORT: '2525',
     SMTP_TLS: 'nenhum',
   };
-  execSync(`psql "${URL_ADMIN}" -c "CREATE DATABASE ${NOME_BANCO}"`, { stdio: 'ignore' });
+  // Argumentos passados direto ao psql, sem shell: nada da variável de ambiente vira comando.
+  execFileSync('psql', [URL_ADMIN, '-c', `CREATE DATABASE ${NOME_BANCO}`], { stdio: 'ignore' });
   process.env.URL_BANCO_TESTE = URL_TESTE;
   execSync('npx prisma migrate deploy', { env, stdio: 'ignore' });
   execSync('npx tsx prisma/seed.ts', { env, stdio: 'ignore' });
@@ -47,5 +49,5 @@ export async function setup() {
 export async function teardown() {
   servidor?.kill();
   await new Promise((r) => setTimeout(r, 500));
-  if (!process.env.MANTER_BANCO_TESTE) execSync(`psql "${URL_ADMIN}" -c "DROP DATABASE IF EXISTS ${NOME_BANCO} WITH (FORCE)"`, { stdio: 'ignore' });
+  if (!process.env.MANTER_BANCO_TESTE) execFileSync('psql', [URL_ADMIN, '-c', `DROP DATABASE IF EXISTS ${NOME_BANCO} WITH (FORCE)`], { stdio: 'ignore' });
 }

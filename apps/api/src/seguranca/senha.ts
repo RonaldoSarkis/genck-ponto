@@ -50,7 +50,12 @@ export function problemasDaSenha(senha: string, ctx: ContextoSenha = {}): string
 
   const n = normalizar(senha);
   const compacta = n.replace(/[^a-z0-9]/g, '');
-  const semNumeros = compacta.replace(/\d+$/, '').replace(/^\d+/, '');
+  // Tira números do começo e do fim sem expressão regular (evita lentidão com entradas longas).
+  let ini = 0;
+  let fim = compacta.length;
+  while (ini < fim && compacta[ini] >= '0' && compacta[ini] <= '9') ini++;
+  while (fim > ini && compacta[fim - 1] >= '0' && compacta[fim - 1] <= '9') fim--;
+  const semNumeros = compacta.slice(ini, fim);
   if (new Set(n).size <= 3) erros.push('A senha repete poucos caracteres. Use algo menos previsível.');
   if (sequencia(senha)) erros.push('Evite sequências como 123456 ou abcdef.');
   // Tira todos os radicais comuns; se sobrar quase nada (ou só números), a senha é previsível.

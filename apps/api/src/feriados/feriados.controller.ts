@@ -33,7 +33,7 @@ export class FeriadosController {
     try {
       const f = await this.prisma.feriado.create({ data: { clienteId: u.clienteId, data: new Date(`${dados.data}T00:00:00Z`), descricao: dados.descricao } });
       await this.auditoria.registrar(u, 'criar', 'feriado', f.id, dados);
-      return { id: f.id, ...dados };
+      return { id: f.id, data: f.data.toISOString().slice(0, 10), descricao: f.descricao };
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException('Já existe um feriado nesta data');
       throw e;

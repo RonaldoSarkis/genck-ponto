@@ -34,6 +34,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Gera o cliente do Prisma (tipos usados no lint e no build)
+        run: pnpm --filter @genck/api exec prisma generate
       - name: Dependências sem vulnerabilidades conhecidas
         run: pnpm audit --audit-level=moderate
       - run: pnpm lint
