@@ -2,7 +2,11 @@ import { Global, Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AfdController } from './afd/afd.controller';
+import { AfdService } from './afd/afd.service';
 import { AuditoriaService } from './auditoria/auditoria.service';
+import { EquipamentosController } from './equipamentos/equipamentos.controller';
+import { FeriadosController } from './feriados/feriados.controller';
 import { AuthController } from './auth/auth.controller';
 import { CartaoController } from './cartao/cartao.controller';
 import { CartaoService } from './cartao/cartao.service';
@@ -43,6 +47,9 @@ import { UsuariosController } from './usuarios/usuarios.controller';
     MarcacoesController,
     CartaoController,
     UsuariosController,
+    FeriadosController,
+    EquipamentosController,
+    AfdController,
   ],
   providers: [
     PrismaService,
@@ -51,6 +58,7 @@ import { UsuariosController } from './usuarios/usuarios.controller';
     SessoesService,
     MarcacoesService,
     CartaoService,
+    AfdService,
     { provide: APP_GUARD, useClass: LimiteGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

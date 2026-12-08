@@ -9,6 +9,8 @@ import { CartaoPonto } from './pages/CartaoPonto';
 import { ConfigurarMfa } from './pages/ConfigurarMfa';
 import { Colaboradores } from './pages/Colaboradores';
 import { Empresas } from './pages/Empresas';
+import { Equipamentos } from './pages/Equipamentos';
+import { Feriados } from './pages/Feriados';
 import { Horarios } from './pages/Horarios';
 import { Login } from './pages/Login';
 import { MeuPonto } from './pages/MeuPonto';
@@ -57,6 +59,8 @@ function Rotas() {
             <Route path="colaboradores" element={<Colaboradores />} />
             <Route path="horarios" element={<Horarios />} />
             <Route path="empresas" element={<Empresas />} />
+            <Route path="feriados" element={<Feriados />} />
+            <Route path="relogios" element={<Equipamentos />} />
           </>
         )}
         {sessao.usuario.perfil === 'ADMIN' && <Route path="usuarios" element={<Usuarios />} />}

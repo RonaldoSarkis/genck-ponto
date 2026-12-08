@@ -19,7 +19,7 @@ export function decifrar(pacote: string): string {
   return Buffer.concat([d.update(Buffer.from(dados, 'base64url')), d.final()]).toString('utf8');
 }
 
-export const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
+export const sha256 = (v: string | Buffer) => createHash('sha256').update(v).digest('hex');
 
 /** Token aleatório de alta entropia (256 bits). */
 export const tokenAleatorio = (bytes = 32) => randomBytes(bytes).toString('base64url');

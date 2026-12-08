@@ -4,7 +4,8 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
-import { json, urlencoded } from 'express';
+import { json, raw, urlencoded } from 'express';
+import { AFD_LIMITE } from './afd/afd.controller';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { config } from './seguranca/config';
@@ -35,6 +36,8 @@ async function bootstrap() {
     next();
   });
 
+  // Arquivo AFD: único caminho que aceita corpo binário maior. O resto da API fica limitado a 100 kB.
+  app.use('/api/afd/importar', raw({ type: 'application/octet-stream', limit: AFD_LIMITE }));
   app.use(json({ limit: '100kb' }));
   app.use(urlencoded({ extended: false, limit: '100kb' }));
   app.use(cookieParser());
