@@ -39,11 +39,12 @@ export function partesLocais(instante: Date, fuso = FUSO_PADRAO) {
 }
 
 /** Lista as datas (AAAA-MM-DD) entre início e fim, inclusive. */
-export function datasEntre(inicio: string, fim: string): string[] {
+export function datasEntre(inicio: string, fim: string, maximo = 400): string[] {
   const out: string[] = [];
   const d = new Date(`${inicio}T12:00:00Z`);
   const f = new Date(`${fim}T12:00:00Z`);
-  while (d <= f) {
+  // Teto de segurança: um período enorme na URL não pode gerar milhões de datas na memória.
+  while (d <= f && out.length < maximo) {
     out.push(d.toISOString().slice(0, 10));
     d.setUTCDate(d.getUTCDate() + 1);
   }

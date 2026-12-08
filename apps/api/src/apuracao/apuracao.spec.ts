@@ -49,6 +49,25 @@ describe('apurarDia', () => {
   });
 });
 
+describe('justificativas e abonos', () => {
+  const base = { jornada: comercial, feriado: false, toleranciaMinutos: 10 };
+  it('atestado de dia inteiro abona a jornada e não conta falta', () => {
+    const r = apurarDia({ ...base, marcacoes: [], abono: { diaInteiro: true, minutos: 0 } });
+    expect(r).toMatchObject({ situacao: 'ABONADO', abonadoMin: 480, debitoMin: 0, extrasMin: 0 });
+  });
+  it('abono parcial cobre só o que faltou e nunca vira hora extra', () => {
+    // consulta médica das 08:00 às 10:00; chegou às 10:00
+    const r = apurarDia({ ...base, marcacoes: [m('10:00'), m('12:00'), m('13:00'), m('17:00')], abono: { diaInteiro: false, minutos: 120 } });
+    expect(r).toMatchObject({ abonadoMin: 120, debitoMin: 0, extrasMin: 0, situacao: 'NORMAL' });
+    const sobra = apurarDia({ ...base, marcacoes: [m('08:00'), m('12:00'), m('13:00'), m('17:00')], abono: { diaInteiro: false, minutos: 120 } });
+    expect(sobra).toMatchObject({ abonadoMin: 0, extrasMin: 0 });
+  });
+  it('justificativa sem abono registra o motivo mas mantém o débito', () => {
+    const r = apurarDia({ ...base, marcacoes: [], justificadoSemAbono: true });
+    expect(r).toMatchObject({ situacao: 'FALTA_JUSTIFICADA', debitoMin: 480, abonadoMin: 0 });
+  });
+});
+
 describe('apurarDiaEmAndamento', () => {
   it('não cobra falta nem aponta inconsistência no dia de hoje', () => {
     const r = apurarDiaEmAndamento({ marcacoes: [m('08:00')], jornada: comercial, feriado: false, toleranciaMinutos: 10 });

@@ -1,4 +1,4 @@
-import { Building2, CalendarClock, CalendarOff, Clock, HardDrive, Fingerprint, LayoutDashboard, LogOut, Menu, ShieldCheck, UserCircle, Users, X } from 'lucide-react';
+import { Building2, CalendarClock, CalendarOff, Clock, FileCheck, HardDrive, Fingerprint, LayoutDashboard, LogOut, Menu, ShieldCheck, UserCircle, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth';
@@ -9,6 +9,7 @@ const MENU = [
   { para: '/cartao-ponto', rotulo: 'Cartão de ponto', icone: CalendarClock, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/colaboradores', rotulo: 'Colaboradores', icone: Users, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/horarios', rotulo: 'Horários', icone: Clock, perfis: ['ADMIN', 'GESTOR'] },
+  { para: '/justificativas', rotulo: 'Justificativas', icone: FileCheck, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/feriados', rotulo: 'Feriados', icone: CalendarOff, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/relogios', rotulo: 'Relógios e AFD', icone: HardDrive, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/empresas', rotulo: 'Empresas', icone: Building2, perfis: ['ADMIN', 'GESTOR'] },

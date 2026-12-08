@@ -15,13 +15,19 @@ export interface EntradaApuracao {
   feriado: boolean;
   /** Tolerância diária total (CLT art. 58, §1º). */
   toleranciaMinutos: number;
+  /** Justificativas do dia que abonam (atestado, folga compensatória...). */
+  abono?: { diaInteiro: boolean; minutos: number };
+  /** Falta justificada sem abono (ex.: falta não remunerada com motivo registrado). */
+  justificadoSemAbono?: boolean;
 }
 
-export type Situacao = 'NORMAL' | 'FALTA' | 'FOLGA' | 'FERIADO' | 'INCOMPLETO' | 'SEM_HORARIO' | 'FUTURO' | 'EM_ANDAMENTO';
+export type Situacao = 'NORMAL' | 'FALTA' | 'FALTA_JUSTIFICADA' | 'ABONADO' | 'FOLGA' | 'FERIADO' | 'INCOMPLETO' | 'SEM_HORARIO' | 'FUTURO' | 'EM_ANDAMENTO';
 
 export interface ResultadoApuracao {
   previstoMin: number;
   trabalhadoMin: number;
+  /** Tempo abonado por justificativa: conta como trabalhado, mas nunca gera hora extra. */
+  abonadoMin: number;
   extrasMin: number;
   debitoMin: number;
   /** Minutos-relógio trabalhados entre 22h e 5h. */
@@ -62,6 +68,7 @@ export function intervalosJornada(j: JornadaDia | null): Array<[number, number]>
 export const DIA_FUTURO: ResultadoApuracao = {
   previstoMin: 0,
   trabalhadoMin: 0,
+  abonadoMin: 0,
   extrasMin: 0,
   debitoMin: 0,
   noturnoMin: 0,
@@ -96,7 +103,11 @@ export function apurarDia(e: EntradaApuracao): ResultadoApuracao {
   const previstoMin =
     e.feriado || semJornada ? 0 : intervalosJornada(e.jornada).reduce((s, [a, b]) => s + (b - a), 0);
 
-  let diferenca = trabalhadoMin - previstoMin;
+  // O abono cobre só o que falta para completar a jornada prevista.
+  const faltante = Math.max(previstoMin - trabalhadoMin, 0);
+  const abonadoMin = e.abono ? Math.min(e.abono.diaInteiro ? previstoMin : e.abono.minutos, faltante) : 0;
+
+  let diferenca = trabalhadoMin + abonadoMin - previstoMin;
   if (previstoMin > 0 && Math.abs(diferenca) <= e.toleranciaMinutos) diferenca = 0;
 
   let situacao: Situacao;
@@ -104,12 +115,14 @@ export function apurarDia(e: EntradaApuracao): ResultadoApuracao {
   else if (e.feriado) situacao = 'FERIADO';
   else if (semJornada) situacao = 'SEM_HORARIO';
   else if (e.jornada?.folga) situacao = 'FOLGA';
-  else if (marcacoes.length === 0 && previstoMin > 0) situacao = 'FALTA';
-  else situacao = 'NORMAL';
+  else if (marcacoes.length === 0 && previstoMin > 0) {
+    situacao = abonadoMin >= previstoMin ? 'ABONADO' : e.justificadoSemAbono || abonadoMin > 0 ? 'FALTA_JUSTIFICADA' : 'FALTA';
+  } else situacao = 'NORMAL';
 
   return {
     previstoMin,
     trabalhadoMin,
+    abonadoMin,
     extrasMin: Math.max(diferenca, 0),
     debitoMin: Math.max(-diferenca, 0),
     noturnoMin,

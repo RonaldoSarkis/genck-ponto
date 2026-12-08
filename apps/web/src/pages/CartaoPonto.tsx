@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Printer, X } from 'lucide-react';
+import { FileCheck, Plus, Printer, X } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { api, DIAS, fmt, post } from '../api';
 import { Botao, Campo, Cartao, Modal, Selecao, Selo, Titulo, Vazio } from '../components/ui';
@@ -13,23 +13,40 @@ interface Marcacao {
   desconsiderada: boolean;
   motivo?: string;
 }
+interface Abono {
+  id: string;
+  justificativa: string;
+  abona: boolean;
+  inicio: string | null;
+  fim: string | null;
+  observacao: string | null;
+}
 interface Dia {
   data: string;
   diaSemana: number;
   feriado: string | null;
   marcacoes: Marcacao[];
-  apuracao: { previstoMin: number; trabalhadoMin: number; extrasMin: number; debitoMin: number; noturnoReduzidoMin: number; situacao: string; inconsistente: boolean };
+  abonos: Abono[];
+  apuracao: { previstoMin: number; trabalhadoMin: number; abonadoMin: number; extrasMin: number; debitoMin: number; noturnoReduzidoMin: number; situacao: string; inconsistente: boolean };
+}
+interface Justificativa {
+  id: string;
+  nome: string;
+  abona: boolean;
+  ativo: boolean;
 }
 interface CartaoResp {
   colaborador: { nome: string; cpf: string; matricula?: string; horario: string | null };
   empresa: { razaoSocial: string; cnpj: string };
   dias: Dia[];
-  totais: { previstoMin: number; trabalhadoMin: number; extrasMin: number; debitoMin: number; noturnoReduzidoMin: number; faltas: number; inconsistencias: number };
+  totais: { previstoMin: number; trabalhadoMin: number; abonadoMin: number; extrasMin: number; debitoMin: number; noturnoReduzidoMin: number; faltas: number; faltasJustificadas: number; inconsistencias: number };
 }
 
 const SITUACAO: Record<string, { rotulo: string; cor: 'cinza' | 'azul' | 'verde' | 'vermelho' | 'amarelo' }> = {
   NORMAL: { rotulo: 'Normal', cor: 'verde' },
   FALTA: { rotulo: 'Falta', cor: 'vermelho' },
+  FALTA_JUSTIFICADA: { rotulo: 'Falta justificada', cor: 'amarelo' },
+  ABONADO: { rotulo: 'Abonado', cor: 'azul' },
   FOLGA: { rotulo: 'Folga', cor: 'cinza' },
   FERIADO: { rotulo: 'Feriado', cor: 'azul' },
   INCOMPLETO: { rotulo: 'Incompleto', cor: 'amarelo' },
@@ -86,6 +103,29 @@ export function CartaoPonto() {
   });
   const enviar = (e: FormEvent) => (e.preventDefault(), salvarAjuste.mutate());
 
+  const { data: justificativas = [] } = useQuery({ queryKey: ['justificativas'], queryFn: () => api<Justificativa[]>('/justificativas') });
+  const ativas = justificativas.filter((j) => j.ativo);
+  const [justificar, setJustificar] = useState<string | null>(null);
+  const [abono, setAbono] = useState({ justificativaId: '', dataFim: '', diaInteiro: true, inicio: '', fim: '', observacao: '' });
+  const lancar = useMutation({
+    mutationFn: () =>
+      post('/abonos', {
+        colaboradorId: id,
+        justificativaId: abono.justificativaId || ativas[0]?.id,
+        dataInicio: justificar,
+        dataFim: abono.diaInteiro && abono.dataFim ? abono.dataFim : undefined,
+        inicio: abono.diaInteiro ? null : abono.inicio,
+        fim: abono.diaInteiro ? null : abono.fim,
+        observacao: abono.observacao || null,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['cartao'] });
+      setJustificar(null);
+      setAbono({ justificativaId: '', dataFim: '', diaInteiro: true, inicio: '', fim: '', observacao: '' });
+    },
+  });
+  const cancelarAbono = useMutation({ mutationFn: (abonoId: string) => post(`/abonos/${abonoId}/cancelar`), onSuccess: () => qc.invalidateQueries({ queryKey: ['cartao'] }) });
+
   return (
     <>
       <Titulo
@@ -110,13 +150,14 @@ export function CartaoPonto() {
         <Cartao><Vazio>Carregando...</Vazio></Cartao>
       ) : (
         <>
-          <div className="mb-6 grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
+          <div className="mb-6 grid gap-4 sm:grid-cols-4 xl:grid-cols-7">
             {[
               ['Previsto', fmt.minutos(data.totais.previstoMin)],
               ['Trabalhado', fmt.minutos(data.totais.trabalhadoMin)],
+              ['Abonado', fmt.minutos(data.totais.abonadoMin)],
               ['Extras', fmt.minutos(data.totais.extrasMin)],
               ['Débito', fmt.minutos(data.totais.debitoMin)],
-              ['Faltas', String(data.totais.faltas)],
+              ['Faltas', data.totais.faltasJustificadas ? `${data.totais.faltas} (+${data.totais.faltasJustificadas} just.)` : String(data.totais.faltas)],
               ['Inconsistências', String(data.totais.inconsistencias)],
             ].map(([r, v]) => (
               <Cartao key={r} className="py-4">
@@ -169,15 +210,33 @@ export function CartaoPonto() {
                               </button>
                             ))}
                           </div>
+                          {d.abonos.map((a) => (
+                            <div key={a.id} className="mt-1 flex items-center gap-1 text-xs text-genck-700" title={a.observacao ?? ''}>
+                              <FileCheck size={12} /> {a.justificativa}
+                              {a.inicio && ` ${a.inicio}–${a.fim}`}
+                              {!a.abona && <span className="text-texto-suave">(sem abono)</span>}
+                              <button
+                                onClick={() => cancelarAbono.mutate(a.id)}
+                                className="ml-1 rounded-full p-0.5 text-texto-suave hover:bg-red-50 hover:text-red-600 print:hidden"
+                                title="Cancelar justificativa"
+                                aria-label={`Cancelar ${a.justificativa}`}
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
+                          ))}
                         </td>
                         <td className="px-3 py-2 tabular-nums">{fmt.minutos(d.apuracao.previstoMin)}</td>
                         <td className="px-3 py-2 tabular-nums">{fmt.minutos(d.apuracao.trabalhadoMin)}</td>
                         <td className="px-3 py-2 tabular-nums text-emerald-700">{d.apuracao.extrasMin ? fmt.minutos(d.apuracao.extrasMin) : ''}</td>
                         <td className="px-3 py-2 tabular-nums text-red-700">{d.apuracao.debitoMin ? fmt.minutos(d.apuracao.debitoMin) : ''}</td>
                         <td className="px-3 py-2"><Selo cor={s.cor}>{s.rotulo}</Selo></td>
-                        <td className="px-3 py-2 print:hidden">
-                          <button onClick={() => setAjuste({ tipo: 'INCLUSAO', data: d.data })} className="rounded-full p-1 text-texto-suave hover:bg-genck-50 hover:text-genck-600" title="Incluir marcação">
+                        <td className="whitespace-nowrap px-3 py-2 print:hidden">
+                          <button onClick={() => setAjuste({ tipo: 'INCLUSAO', data: d.data })} className="rounded-full p-1 text-texto-suave hover:bg-genck-50 hover:text-genck-600" title="Incluir marcação" aria-label="Incluir marcação">
                             <Plus size={16} />
+                          </button>
+                          <button onClick={() => setJustificar(d.data)} className="rounded-full p-1 text-texto-suave hover:bg-genck-50 hover:text-genck-600" title="Justificar ou abonar" aria-label="Justificar ou abonar">
+                            <FileCheck size={16} />
                           </button>
                         </td>
                       </tr>
@@ -207,6 +266,46 @@ export function CartaoPonto() {
               <X size={16} /> Cancelar
             </Botao>
             <Botao type="submit" disabled={salvarAjuste.isPending}>Salvar ajuste</Botao>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal aberto={!!justificar} titulo={`Justificar ${justificar ? fmt.data(justificar) : ''}`} onFechar={() => setJustificar(null)}>
+        <form onSubmit={(e) => (e.preventDefault(), lancar.mutate())} className="space-y-4">
+          <Selecao rotulo="Justificativa" value={abono.justificativaId || ativas[0]?.id || ''} onChange={(e) => setAbono({ ...abono, justificativaId: e.target.value })}>
+            {ativas.map((j) => (
+              <option key={j.id} value={j.id}>
+                {j.nome}
+                {j.abona ? '' : ' (não abona)'}
+              </option>
+            ))}
+          </Selecao>
+          <div className="flex gap-4 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="radio" checked={abono.diaInteiro} onChange={() => setAbono({ ...abono, diaInteiro: true })} /> Dia inteiro
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" checked={!abono.diaInteiro} onChange={() => setAbono({ ...abono, diaInteiro: false, dataFim: '' })} /> Só um período do dia
+            </label>
+          </div>
+          {abono.diaInteiro ? (
+            <Campo rotulo="Até (opcional, para vários dias)" type="date" min={justificar ?? undefined} value={abono.dataFim} onChange={(e) => setAbono({ ...abono, dataFim: e.target.value })} />
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              <Campo rotulo="Das" type="time" required value={abono.inicio} onChange={(e) => setAbono({ ...abono, inicio: e.target.value })} />
+              <Campo rotulo="Até" type="time" required value={abono.fim} onChange={(e) => setAbono({ ...abono, fim: e.target.value })} />
+            </div>
+          )}
+          <Campo rotulo="Observação (opcional)" maxLength={300} value={abono.observacao} onChange={(e) => setAbono({ ...abono, observacao: e.target.value })} placeholder="Ex.: CID não informado, atestado de 2 dias" />
+          <p className="text-xs text-texto-suave">Evite registrar diagnóstico ou CID na observação: é dado de saúde (dado sensível pela LGPD).</p>
+          {lancar.error && <p className="text-sm text-red-600">{(lancar.error as Error).message}</p>}
+          <div className="flex justify-end gap-2">
+            <Botao type="button" variante="secundario" onClick={() => setJustificar(null)}>
+              Cancelar
+            </Botao>
+            <Botao type="submit" disabled={lancar.isPending || !ativas.length}>
+              Lançar
+            </Botao>
           </div>
         </form>
       </Modal>

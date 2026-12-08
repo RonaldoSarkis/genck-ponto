@@ -11,6 +11,7 @@ import { Colaboradores } from './pages/Colaboradores';
 import { Empresas } from './pages/Empresas';
 import { Equipamentos } from './pages/Equipamentos';
 import { Feriados } from './pages/Feriados';
+import { Justificativas } from './pages/Justificativas';
 import { Horarios } from './pages/Horarios';
 import { Login } from './pages/Login';
 import { MeuPonto } from './pages/MeuPonto';
@@ -60,6 +61,7 @@ function Rotas() {
             <Route path="horarios" element={<Horarios />} />
             <Route path="empresas" element={<Empresas />} />
             <Route path="feriados" element={<Feriados />} />
+            <Route path="justificativas" element={<Justificativas />} />
             <Route path="relogios" element={<Equipamentos />} />
           </>
         )}
