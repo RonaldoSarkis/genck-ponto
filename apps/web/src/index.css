@@ -31,3 +31,20 @@ body {
 h1, h2, h3 {
   @apply font-display;
 }
+
+/* Impressão e PDF (espelho de ponto, relatórios) */
+@media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+  body {
+    background: white;
+  }
+  .quebra-pagina {
+    break-after: page;
+  }
+  .quebra-pagina:last-child {
+    break-after: auto;
+  }
+}

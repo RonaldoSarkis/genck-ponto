@@ -8,6 +8,7 @@ import { AuditoriaService } from './auditoria/auditoria.service';
 import { EquipamentosController } from './equipamentos/equipamentos.controller';
 import { FeriadosController } from './feriados/feriados.controller';
 import { JustificativasController } from './justificativas/justificativas.controller';
+import { RelatoriosController } from './relatorios/relatorios.controller';
 import { AuthController } from './auth/auth.controller';
 import { CartaoController } from './cartao/cartao.controller';
 import { CartaoService } from './cartao/cartao.service';
@@ -52,6 +53,7 @@ import { UsuariosController } from './usuarios/usuarios.controller';
     EquipamentosController,
     AfdController,
     JustificativasController,
+    RelatoriosController,
   ],
   providers: [
     PrismaService,

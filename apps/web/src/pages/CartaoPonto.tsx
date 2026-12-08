@@ -21,7 +21,7 @@ interface Abono {
   fim: string | null;
   observacao: string | null;
 }
-interface Dia {
+export interface Dia {
   data: string;
   diaSemana: number;
   feriado: string | null;
@@ -35,14 +35,14 @@ interface Justificativa {
   abona: boolean;
   ativo: boolean;
 }
-interface CartaoResp {
+export interface CartaoResp {
   colaborador: { nome: string; cpf: string; matricula?: string; horario: string | null };
   empresa: { razaoSocial: string; cnpj: string };
   dias: Dia[];
   totais: { previstoMin: number; trabalhadoMin: number; abonadoMin: number; extrasMin: number; debitoMin: number; noturnoReduzidoMin: number; faltas: number; faltasJustificadas: number; inconsistencias: number };
 }
 
-const SITUACAO: Record<string, { rotulo: string; cor: 'cinza' | 'azul' | 'verde' | 'vermelho' | 'amarelo' }> = {
+export const SITUACAO: Record<string, { rotulo: string; cor: 'cinza' | 'azul' | 'verde' | 'vermelho' | 'amarelo' }> = {
   NORMAL: { rotulo: 'Normal', cor: 'verde' },
   FALTA: { rotulo: 'Falta', cor: 'vermelho' },
   FALTA_JUSTIFICADA: { rotulo: 'Falta justificada', cor: 'amarelo' },

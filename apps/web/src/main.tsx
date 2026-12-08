@@ -17,6 +17,7 @@ import { Login } from './pages/Login';
 import { MeuPonto } from './pages/MeuPonto';
 import { MinhaConta } from './pages/MinhaConta';
 import { Painel } from './pages/Painel';
+import { Relatorios } from './pages/Relatorios';
 import { TrocarSenha } from './pages/TrocarSenha';
 import { Usuarios } from './pages/Usuarios';
 
@@ -62,6 +63,7 @@ function Rotas() {
             <Route path="empresas" element={<Empresas />} />
             <Route path="feriados" element={<Feriados />} />
             <Route path="justificativas" element={<Justificativas />} />
+            <Route path="relatorios" element={<Relatorios />} />
             <Route path="relogios" element={<Equipamentos />} />
           </>
         )}

@@ -64,3 +64,20 @@ describe('justificativas e abonos', () => {
     expect(r.corpo.dias.length).toBeLessThanOrEqual(62);
   });
 });
+
+describe('relatórios', () => {
+  it('resumo e espelhos trazem só colaboradores do próprio cliente e respeitam o limite de período', async () => {
+    const r = await req('GET', '/relatorios/resumo?inicio=2026-10-01&fim=2026-10-31', { token });
+    expect(r.status).toBe(200);
+    expect(r.corpo.linhas.length).toBeGreaterThan(0);
+    expect(JSON.stringify(r.corpo)).not.toContain('Pessoa de Outro Cliente');
+    const so = await req('GET', `/relatorios/espelhos?inicio=2026-10-01&fim=2026-10-31&colaboradorIds=${deB}`, { token });
+    expect(so.corpo).toEqual([]);
+    const um = await req('GET', `/relatorios/espelhos?inicio=2026-10-01&fim=2026-10-31&colaboradorIds=${anaId}`, { token });
+    expect(um.corpo).toHaveLength(1);
+    expect(um.corpo[0].dias).toHaveLength(31);
+    expect((await req('GET', '/relatorios/resumo?inicio=2026-01-01&fim=2026-12-31', { token })).status).toBe(400);
+    const { token: colab } = await entrar('colaborador@genck.local');
+    expect((await req('GET', '/relatorios/resumo?inicio=2026-10-01&fim=2026-10-31', { token: colab })).status).toBe(403);
+  });
+});

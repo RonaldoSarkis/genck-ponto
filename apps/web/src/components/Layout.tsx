@@ -1,4 +1,4 @@
-import { Building2, CalendarClock, CalendarOff, Clock, FileCheck, HardDrive, Fingerprint, LayoutDashboard, LogOut, Menu, ShieldCheck, UserCircle, Users, X } from 'lucide-react';
+import { Building2, CalendarClock, CalendarOff, Clock, FileBarChart, FileCheck, HardDrive, Fingerprint, LayoutDashboard, LogOut, Menu, ShieldCheck, UserCircle, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth';
@@ -9,6 +9,7 @@ const MENU = [
   { para: '/cartao-ponto', rotulo: 'Cartão de ponto', icone: CalendarClock, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/colaboradores', rotulo: 'Colaboradores', icone: Users, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/horarios', rotulo: 'Horários', icone: Clock, perfis: ['ADMIN', 'GESTOR'] },
+  { para: '/relatorios', rotulo: 'Relatórios', icone: FileBarChart, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/justificativas', rotulo: 'Justificativas', icone: FileCheck, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/feriados', rotulo: 'Feriados', icone: CalendarOff, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/relogios', rotulo: 'Relógios e AFD', icone: HardDrive, perfis: ['ADMIN', 'GESTOR'] },
@@ -26,7 +27,7 @@ export function Layout() {
   return (
     <div className="flex min-h-screen">
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col bg-marinho px-4 py-6 text-white transition-transform lg:static lg:translate-x-0 ${aberto ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col print:hidden bg-marinho px-4 py-6 text-white transition-transform lg:static lg:translate-x-0 ${aberto ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="mb-8 flex items-center justify-between px-2">
           <Logo claro />
@@ -61,16 +62,16 @@ export function Layout() {
       {aberto && <div className="fixed inset-0 z-30 bg-marinho/50 lg:hidden" onClick={() => setAberto(false)} />}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-borda bg-white px-4 py-3 lg:hidden">
+        <header className="flex items-center gap-3 border-b border-borda bg-white px-4 py-3 lg:hidden print:hidden">
           <button onClick={() => setAberto(true)} aria-label="Abrir menu">
             <Menu size={22} />
           </button>
           <Logo />
         </header>
-        <main className="flex-1 p-4 sm:p-8">
+        <main className="flex-1 p-4 sm:p-8 print:p-0">
           <Outlet />
         </main>
-        <footer className="px-8 pb-6 text-xs text-texto-suave">Genck Soluções · Tecnologia que impulsiona negócios</footer>
+        <footer className="px-8 pb-6 text-xs text-texto-suave print:hidden">Genck Soluções · Tecnologia que impulsiona negócios</footer>
       </div>
     </div>
   );
