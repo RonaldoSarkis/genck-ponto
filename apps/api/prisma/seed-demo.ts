@@ -3,12 +3,17 @@
  * com situações reais (atrasos, horas extras, esquecimentos, falta, ajustes).
  * Todos os nomes, CPFs e CNPJs são fictícios (dígitos válidos, pessoas inexistentes).
  * A senha dos usuários vem de SEED_SENHA, gerada aleatoriamente pelo script de inicialização.
- * Roda só uma vez: se os dados já existem, não faz nada.
+ * Roda só uma vez. Se os dados já existem, só completa o que versões novas da demo trouxeram
+ * (relógio cadastrado, justificativas), sem mexer no que você já fez.
  */
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
+import { JUSTIFICATIVAS_PADRAO } from '../src/justificativas/justificativas.controller';
 import { hashMarcacao } from '../src/marcacoes/integridade';
+
+/** Número de série do relógio fictício da demo (o arquivo demo/exemplos/AFD_exemplo_recepcao.txt usa o mesmo). */
+export const SERIE_DEMO = '00004004330001234';
 
 const prisma = new PrismaClient();
 const ARGON2 = { type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
@@ -73,7 +78,9 @@ async function main() {
   const senha = process.env.SEED_SENHA;
   if (!senha || senha.length < 12) throw new Error('Defina SEED_SENHA com ao menos 12 caracteres');
 
-  if (await prisma.usuario.findUnique({ where: { email: 'admin@demo.genck' } })) {
+  const existente = await prisma.usuario.findUnique({ where: { email: 'admin@demo.genck' } });
+  if (existente) {
+    await completar(existente.clienteId);
     console.log('Demo já preparada.');
     return;
   }
@@ -163,6 +170,19 @@ async function main() {
     anterior = hash;
   }
 
+  const { atestado } = await completar(cliente.id);
+
+  // Um atestado lançado na primeira falta do Felipe, para mostrar o abono no cartão.
+  const felipe = colaboradores[5].registro;
+  for (let k = 21; k >= 1 && atestado; k--) {
+    const d = new Date(`${hoje}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - k);
+    const data = d.toISOString().slice(0, 10);
+    if (d.getUTCDay() === 0 || feriados.has(data) || registros.some((r) => r.colaboradorId === felipe.id && r.dataHora.toISOString().startsWith(data))) continue;
+    await prisma.abono.create({ data: { colaboradorId: felipe.id, justificativaId: atestado.id, data: new Date(`${data}T00:00:00Z`), observacao: 'Atestado de 1 dia', autorId: admin.id } });
+    break;
+  }
+
   // Um ajuste já tratado pelo gestor, para mostrar como aparece no cartão.
   const diego = colaboradores[3].registro;
   const ultimaDoDiego = await prisma.marcacao.findFirst({ where: { colaboradorId: diego.id }, orderBy: { dataHora: 'desc' } });
@@ -174,6 +194,20 @@ async function main() {
   }
 
   console.log(`Demo preparada: ${colaboradores.length} colaboradores e ${registros.length} marcações.`);
+}
+
+/** Itens que entraram em versões novas da demo. Idempotente: pode rodar de novo sem duplicar. */
+async function completar(clienteId: string) {
+  const empresa = await prisma.empresa.findFirstOrThrow({ where: { clienteId }, orderBy: { criadoEm: 'asc' } });
+  let relogio = await prisma.equipamento.findFirst({ where: { empresaId: empresa.id, numeroSerie: SERIE_DEMO } });
+  if (!relogio) {
+    relogio = await prisma.equipamento.create({
+      data: { empresaId: empresa.id, nome: 'Recepção', tipo: 'REP_C', fabricante: 'Control iD', modelo: 'iDClass 671', numeroSerie: SERIE_DEMO, ip: '192.168.0.20' },
+    });
+  }
+  await prisma.justificativa.createMany({ data: JUSTIFICATIVAS_PADRAO.map((j) => ({ ...j, clienteId })), skipDuplicates: true });
+  const atestado = await prisma.justificativa.findFirst({ where: { clienteId, nome: 'Atestado médico' } });
+  return { relogio, atestado };
 }
 
 main()

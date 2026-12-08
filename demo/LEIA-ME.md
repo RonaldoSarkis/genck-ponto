@@ -26,7 +26,7 @@ Roda o sistema completo no seu computador (painel, API e banco de dados), com um
 
 | Usuário | Perfil | O que testar |
 |---|---|---|
-| `admin@demo.genck` | Administrador | Painel, cartão de ponto (veja o mês anterior), ajustes, colaboradores, horários e empresas |
+| `admin@demo.genck` | Administrador | Tudo: cartão de ponto, ajustes, justificativas, relatórios, relógios e AFD, feriados, usuários |
 | `colaborador@demo.genck` | Colaborador | "Meu ponto": registrar o ponto e ver o comprovante |
 
 A senha é a mesma para os dois. Ela é gerada aleatoriamente no seu computador e fica no arquivo `demo\.env.demo`.
@@ -37,7 +37,19 @@ No primeiro acesso do administrador, leia o código QR com o aplicativo autentic
 
 - **Cartão de ponto:** escolha cada colaborador. A Carla tem atrasos, o Bruno faz horas extras, o Diego às vezes esquece de registrar a saída (há um ajuste já lançado), e o Felipe tem faltas.
 - Clique numa marcação para **desconsiderá-la**, ou no **+** para **incluir** uma marcação. Em ambos os casos o motivo é obrigatório, e a marcação original nunca é apagada.
-- Tente errar a senha 5 vezes: a conta fica bloqueada por 15 minutos.
+- No ícone de **documento** ao lado do **+**, lance uma **justificativa** (atestado, declaração etc.) para o dia inteiro, um período de dias ou só algumas horas. O Felipe já tem um atestado lançado.
+- **Relógios e AFD:** o relógio "Recepção" (Control iD iDClass 671) já está cadastrado. Clique em **Importar AFD** e escolha o arquivo `demo\exemplos\AFD_exemplo_recepcao.txt`. Ele traz marcações de 03 a 14/11/2026 da Elisa e do Bruno, e de um CPF que não está cadastrado (aparece como aviso, com o CPF mascarado). Importe de novo: nada é duplicado.
+- **Relatórios:** escolha novembro de 2026 para ver o resumo do período (exporta CSV para o Excel) e o **espelho de ponto** pronto para imprimir ou salvar em PDF.
+- **Feriados:** clique em "Incluir nacionais" para cadastrar os feriados nacionais de qualquer ano.
+- **Usuários:** crie um acesso. O sistema gera uma **senha provisória** que aparece uma única vez. Saia, entre com ela e veja a troca obrigatória de senha. Senhas fracas (curtas, comuns, com o nome ou o e-mail) são recusadas.
+- Tente errar a senha 5 vezes: a conta fica bloqueada por 15 minutos. O administrador pode desbloquear em **Usuários**.
+
+## Atualizar para uma versão nova da demo
+
+Os dados da demo ficam guardados no Docker, ligados à senha do arquivo `demo\.env.demo`. Para atualizar:
+
+- **Mantendo seus dados:** baixe o ZIP novo, extraia e copie o arquivo `demo\.env.demo` da pasta antiga para a pasta `demo` da nova. Depois rode o `iniciar.ps1` da pasta nova. As novidades (relógio de exemplo, justificativas) são incluídas sem mexer no que você já fez.
+- **Recomeçando do zero:** na pasta antiga, rode `parar.ps1 -ApagarDados`. Depois extraia o ZIP novo e rode o `iniciar.ps1` dele. Uma senha nova será gerada.
 
 ## Parar e recomeçar
 

@@ -29,6 +29,11 @@ Não abra issue pública. Envie os detalhes diretamente para a equipe da Genck S
 | Integridade do ponto | Marcações com NSR sequencial e hash encadeado; gatilhos no banco impedem alterar ou apagar marcações, auditoria e eventos de segurança | Teste e2e tentando UPDATE/DELETE direto no banco |
 | Privacidade em logs | CPF, PIS, senhas, tokens e segredos removidos antes de gravar auditoria e logs; e-mail mascarado | Testes unitários e e2e (nenhum evento contém a senha) |
 | Serviços externos | Fontes servidas pelo próprio sistema (antes vinham do Google Fonts, que recebia o IP de cada usuário); QR do MFA gerado no navegador | Verificação no navegador: zero requisições para outros domínios |
+| Política de senha | Mínimo de 12 caracteres (NIST 800-63B), sem regras de composição; recusa senhas comuns, sequências, repetições e senhas com o nome ou o e-mail. Validação no servidor. | Testes unitários da política e e2e (senha fraca → 400) |
+| Gestão de acessos | Só administrador, sempre com MFA. Senha provisória gerada pelo sistema (~93 bits), mostrada uma vez e nunca gravada em log; troca obrigatória no primeiro acesso (o servidor bloqueia todas as outras rotas, inclusive configurar o MFA). Trocar ou redefinir senha, mudar perfil ou desativar encerra as sessões na hora. Admin não rebaixa nem desativa a si mesmo; sempre sobra um admin ativo. | Testes e2e de usuários (8 cenários) |
+| Importação de AFD | Arquivo lido como texto, nunca executado; limite de 10 MB só nessa rota (API e nginx); confere CNPJ do empregador e número de série do relógio; registros duplicados ignorados pelo NSR de origem; datas impossíveis ou no futuro recusadas; CPF/PIS mascarados nos avisos; arquivo não é guardado, só o SHA-256; lote de importação somente inclusão | Testes unitários do leitor e e2e (outro CNPJ, outro relógio, arquivo inválido, 11 MB → 413, reenvio sem duplicar, cadeia de hash íntegra) |
+| Justificativas e abonos | Abono nunca é apagado nem alterado: só cancelado uma vez, com autor e data (gatilho no banco). Aviso na tela para não registrar CID/diagnóstico (dado sensível). | Teste e2e tentando DELETE e UPDATE direto no banco |
+| Relatórios | Períodos limitados (62 dias) e número de colaboradores limitado; CSV gerado no navegador com proteção contra injeção de fórmulas (`=`, `+`, `-`, `@`) | Teste e2e de limites e isolamento |
 | Configuração | O servidor se recusa a subir com segredo fraco, chave inválida, banco sem TLS em produção, CORS sem https ou MFA desligado em produção | Testado manualmente na inicialização |
 | Dependências | 0 vulnerabilidades conhecidas (`pnpm audit`); verificação a cada build no CI; Dependabot semanal | Saída do `pnpm audit` |
 | Segredos no código | `.env` fora do Git; varredura do histórico com gitleaks no CI | gitleaks: nenhum vazamento no histórico |
@@ -55,6 +60,7 @@ Não abra issue pública. Envie os detalhes diretamente para a equipe da Genck S
 | 15 | Auditoria podia ser apagada | Médio | Gatilhos de somente inclusão |
 | 16 | Configuração do nginx: cabeçalhos de segurança sumiam nas rotas com `add_header` próprio (descoberto nos testes da demo) | Médio | Cabeçalhos incluídos em cada `location` |
 | 17 | `cross-spawn` com injeção de comando no Windows (alerta publicado depois da primeira auditoria) | Crítico (só na instalação) | Versão corrigida forçada |
+| 18 | Período enorme na URL do cartão de ponto (ex.: ano 1000 a 9999) gerava milhões de datas na memória antes do corte | Médio (negação de serviço) | Teto na geração de datas + limite de período nos relatórios e abonos |
 
 ## 3. Riscos e limitações que ainda existem
 
@@ -64,10 +70,13 @@ Não abra issue pública. Envie os detalhes diretamente para a equipe da Genck S
 4. **Nada foi implantado ainda.** WAF, GuardDuty, alarmes do CloudWatch, criptografia do RDS, Secrets Manager e backups automáticos precisam ser configurados e verificados no deploy.
 5. **Os scripts de backup cifrado ainda não foram testados na AWS.** É preciso um teste de restauração antes do uso real, e depois todo mês.
 6. **O TOTP não resiste a phishing em tempo real.** Chaves de acesso (passkeys/WebAuthn) seriam mais fortes; ficam como evolução.
-7. **Ainda não existem cadastro de usuários nem "esqueci minha senha".** A política de senha (mínimo de 12 caracteres e checagem de senhas vazadas) entra junto com essas telas.
-8. **Se duas abas renovarem a sessão no mesmo instante, o usuário pode ser desconectado.** É efeito colateral da detecção de roubo de sessão: afeta só a praticidade, não a segurança.
-9. **As GitHub Actions estão fixadas por versão, não por hash de commit.** O Dependabot acompanha as atualizações.
-10. **Ainda não houve teste de invasão independente.**
+7. **Não existe "esqueci minha senha" por e-mail.** Hoje o administrador gera uma senha provisória e entrega à pessoa. O envio por e-mail depende de contratar um serviço de e-mail (ex.: Amazon SES), o que só será feito com sua autorização.
+8. **A senha não é conferida em bases de senhas vazadas** (ex.: Have I Been Pwned), porque isso envia parte do hash da senha a um serviço externo. Pode ser ligado com sua autorização (o protocolo de k-anonimato não revela a senha).
+9. **O CRC-16 das linhas do AFD não é conferido.** A conferência usa CNPJ, número de série, NSR e o hash do arquivo. O CRC será validado quando tivermos arquivos reais da Control iD e da Henry para confirmar a variante do algoritmo.
+10. **O lote de importação de AFD não guarda o arquivo original.** Guardar exigiria armazenamento cifrado (S3 com KMS) e política de retenção; fica para quando o armazenamento de produção existir.
+11. **Se duas abas renovarem a sessão no mesmo instante, o usuário pode ser desconectado.** É efeito colateral da detecção de roubo de sessão: afeta só a praticidade, não a segurança.
+12. **As GitHub Actions estão fixadas por versão, não por hash de commit.** O Dependabot acompanha as atualizações.
+13. **Ainda não houve teste de invasão independente.**
 
 ## 4. Checklist de produção
 

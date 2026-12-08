@@ -12,7 +12,7 @@ apps/
   web/   Painel web e "Meu ponto" (React + Vite + Tailwind), instalável como PWA
 ```
 
-## O que já existe (Fase 1, em andamento)
+## O que já existe (Fase 1 concluída)
 
 - Login com Argon2id, verificação em duas etapas (TOTP) obrigatória para gestores, sessões curtas e revogáveis, bloqueio contra força bruta
 - Perfis ADMIN, GESTOR e COLABORADOR com menor privilégio
@@ -22,6 +22,11 @@ apps/
 - Ajustes por **inclusão** ou **desconsideração**, sempre com motivo e autor
 - Cartão de ponto mensal com apuração diária: horas previstas e trabalhadas, extras, débitos, faltas, inconsistências, adicional noturno com hora reduzida e tolerância diária (CLT art. 58, §1º)
 - Painel com resumo do dia e trilha de auditoria
+- **Usuários**: cadastro de acessos pelo administrador, senha provisória com troca obrigatória, política de senha (NIST 800-63B), redefinir senha ou MFA, desbloquear
+- **Feriados**: cadastro e inclusão automática dos feriados nacionais do ano
+- **Relógios (REP)** e **importação de AFD** nos layouts da Portaria 671 e da antiga 1.510, com conferência de CNPJ e número de série e sem duplicar registros
+- **Justificativas e abonos** (atestado, declaração, folga compensatória...) por dia, período ou faixa de horário
+- **Relatórios**: resumo do período com exportação CSV e espelho de ponto para impressão/PDF
 
 ## Demo para testar no seu computador
 
@@ -62,7 +67,6 @@ Veja [SECURITY.md](SECURITY.md): proteções implementadas, evidências, riscos 
 
 ## Próximos passos
 
-- Fase 1: importação de AFD, feriados e relatórios, telas de usuários e permissões
 - Fase 2: banco de horas, solicitações com aprovação, afastamentos, férias, fechamento com assinatura, exportação para folha (Alterdata, Contimatic, Omie, Appdata, Domínio, Único, SCI Único), AFD/AEJ
 - Fase 3: relógios Control iD (iDClass 671/373, iDFlex, iDFace) e Henry, login Microsoft, reconhecimento facial
 
