@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { decodificar, lerAfd, mascarar } from './parser';
+import { crc16Kermit, decodificar, lerAfd, mascarar } from './parser';
 
 const pad = (s: string, n: number) => s.padEnd(n, ' ').slice(0, n);
 const nsr = (n: number) => String(n).padStart(9, '0');
+const c = (l: string) => l + crc16Kermit(l);
 
 export function cabecalho671(cnpj: string, serie: string) {
-  return (
+  return c(
     '000000000' + '1' + '1' + cnpj.padStart(14, '0') + ''.padEnd(14, ' ') + pad('EMPRESA DEMONSTRAÇÃO LTDA', 150) + serie.padStart(17, '0') +
-    '2026-11-01' + '2026-11-30' + '2026-12-01T08:00:00-0300' + '003' + '1' + '11222333000181' + pad('iDClass 671', 30) + 'ABCD'
+    '2026-11-01' + '2026-11-30' + '2026-12-01T08:00:00-0300' + '003' + '1' + '11222333000181' + pad('iDClass 671', 30),
   );
 }
-export const marcacao671 = (n: number, iso: string, cpf: string) => nsr(n) + '3' + iso + cpf.padStart(12, '0') + 'ABCD';
+export const marcacao671 = (n: number, iso: string, cpf: string) => c(nsr(n) + '3' + iso + cpf.padStart(12, '0'));
 
 export function cabecalho1510(cnpj: string, serie: string) {
   return '000000000' + '1' + '1' + cnpj.padStart(14, '0') + ''.padEnd(12, '0') + pad('EMPRESA ANTIGA', 150) + serie.padStart(17, '0') + '01112026' + '30112026' + '01122026' + '0800';
@@ -50,6 +51,16 @@ describe('leitura de AFD', () => {
     expect(lerAfd(marcacao671(1, '2026-11-03T08:00:00-0300', '1')).invalidas).toBe(1);
     const r = lerAfd([cabecalho671('1', '1'), marcacao671(5, '2026-11-03T08:00:00-0300', '1'), marcacao671(5, '2026-11-03T09:00:00-0300', '1')].join('\n'));
     expect(r.avisos.some((a) => a.motivo.includes('repetido'))).toBe(true);
+  });
+
+  it('CRC-16/KERMIT: vetor de referência e linha adulterada recusada', () => {
+    expect(crc16Kermit('123456789')).toBe('2189');
+    const boa = marcacao671(1, '2026-11-03T08:00:00-0300', '52998224725');
+    const adulterada = boa.replace('T08:00', 'T07:00'); // troca a hora e mantém o CRC antigo
+    const r = lerAfd([cabecalho671('1', '1'), boa, adulterada.replace(nsr(1), nsr(2))].join('\n'));
+    expect(r.marcacoes.map((m) => m.nsr)).toEqual([1]);
+    expect(r.avisos[0].motivo).toContain('CRC-16 inválido');
+    expect(r.crcConferidos).toBe(2);
   });
 
   it('decodifica ISO-8859-1 e mascara documentos', () => {

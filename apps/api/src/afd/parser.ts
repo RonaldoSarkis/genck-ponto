@@ -44,9 +44,31 @@ export interface ResultadoAfd {
   invalidas: number;
   totalLinhas: number;
   outrosRegistros: number;
+  /** Linhas com CRC-16 conferido (layout 671). */
+  crcConferidos: number;
+  /** O arquivo termina com a linha de assinatura digital do layout 671 (não é conferida aqui). */
+  assinado: boolean;
 }
 
 export const MAX_LINHAS = 500_000;
+
+/**
+ * CRC-16/KERMIT (polinômio 0x1021 refletido, valor inicial 0), em 4 dígitos hexadecimais.
+ * É a variante usada pelos REP-C da Portaria 671: conferida com AFD real de um Control iD iDClass,
+ * onde bateu em 100% das linhas dos tipos 1, 2, 3 e 5.
+ */
+export function crc16Kermit(texto: string): string {
+  let crc = 0;
+  for (let i = 0; i < texto.length; i++) {
+    crc ^= texto.charCodeAt(i) & 0xff;
+    for (let b = 0; b < 8; b++) crc = crc & 1 ? (crc >>> 1) ^ 0x8408 : crc >>> 1;
+  }
+  return crc.toString(16).padStart(4, '0');
+}
+
+/** Tipos de registro do layout 671 que terminam com CRC-16 (o tipo 7, do REP-P, usa SHA-256). */
+const TIPOS_COM_CRC = new Set(['1', '2', '3', '5']);
+const crcConfere = (linha: string) => crc16Kermit(linha.slice(0, -4)) === linha.slice(-4).toLowerCase();
 const MAX_AVISOS = 200;
 
 /** Decodifica como UTF-8; se não for UTF-8 válido, como ISO-8859-1 (padrão de muitos relógios). */
@@ -103,7 +125,7 @@ function dataSimples1510(ddmmaaaa: string) {
 export function lerAfd(conteudo: string): ResultadoAfd {
   const linhas = conteudo.replace(/^﻿/, '').split(/\r?\n/);
   while (linhas.length && linhas[linhas.length - 1].trim() === '') linhas.pop();
-  const r: ResultadoAfd = { cabecalho: null, marcacoes: [], avisos: [], invalidas: 0, totalLinhas: linhas.length, outrosRegistros: 0 };
+  const r: ResultadoAfd = { cabecalho: null, marcacoes: [], avisos: [], invalidas: 0, totalLinhas: linhas.length, outrosRegistros: 0, crcConferidos: 0, assinado: false };
   const avisar = (linha: number, motivo: string) => {
     if (r.avisos.length < MAX_AVISOS) r.avisos.push({ linha, motivo });
   };
@@ -130,6 +152,11 @@ export function lerAfd(conteudo: string): ResultadoAfd {
         continue;
       }
       if (l.length >= 298) {
+        if (l.length === 302 && !crcConfere(l)) {
+          avisar(n, 'Cabeçalho com CRC-16 inválido: o arquivo pode ter sido alterado');
+          continue;
+        }
+        if (l.length === 302) r.crcConferidos++;
         r.cabecalho = {
           layout: '671',
           tipoEmpregador: tipoEmp,
@@ -151,6 +178,11 @@ export function lerAfd(conteudo: string): ResultadoAfd {
       continue;
     }
     if (nsrTxt === '999999999') continue; // trailer
+    // Última linha do layout 671: assinatura digital em Base64, completada com espaços até 100 posições.
+    if (i === linhas.length - 1 && r.cabecalho?.layout === '671' && linhas[i].length <= 100 && /^[A-Za-z0-9+/]+={0,2}$/.test(l) && l.length >= 40) {
+      r.assinado = true;
+      continue;
+    }
     if (!DIGITOS.test(nsrTxt)) {
       r.invalidas++;
       avisar(n, 'Linha sem NSR numérico');
@@ -165,6 +197,14 @@ export function lerAfd(conteudo: string): ResultadoAfd {
         continue;
       }
       if (r.cabecalho.layout === '671') {
+        if (tipo === '3' && l.length === 50) {
+          if (!crcConfere(l)) {
+            r.invalidas++;
+            avisar(n, 'CRC-16 inválido: linha alterada ou corrompida');
+            continue;
+          }
+          r.crcConferidos++;
+        }
         if (l.length < 46) {
           r.invalidas++;
           avisar(n, 'Marcação com tamanho fora do padrão');
@@ -196,6 +236,10 @@ export function lerAfd(conteudo: string): ResultadoAfd {
       continue;
     }
     if (['2', '4', '5', '6'].includes(tipo)) {
+      if (r.cabecalho?.layout === '671' && TIPOS_COM_CRC.has(tipo) && (tipo === '2' ? l.length === 331 : l.length === 118)) {
+        if (crcConfere(l)) r.crcConferidos++;
+        else avisar(n, 'CRC-16 inválido em registro de cadastro: o arquivo pode ter sido alterado');
+      }
       r.outrosRegistros++;
       continue;
     }
