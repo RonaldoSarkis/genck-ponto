@@ -4,6 +4,7 @@ import { FormEvent, useState } from 'react';
 import { api, DIAS, fmt, post } from '../api';
 import { Botao, Campo, Cartao, Modal, Selecao, Selo, Titulo, Vazio } from '../components/ui';
 import { Colaborador } from './tipos';
+import { ROTULO_AFASTAMENTO } from './Afastamentos';
 
 interface Marcacao {
   id: string;
@@ -25,6 +26,7 @@ export interface Dia {
   data: string;
   diaSemana: number;
   feriado: string | null;
+  afastamento?: { id: string; tipo: string } | null;
   marcacoes: Marcacao[];
   abonos: Abono[];
   apuracao: { previstoMin: number; trabalhadoMin: number; abonadoMin: number; extrasMin: number; debitoMin: number; noturnoReduzidoMin: number; situacao: string; inconsistente: boolean };
@@ -55,6 +57,7 @@ export const SITUACAO: Record<string, { rotulo: string; cor: 'cinza' | 'azul' | 
   SEM_HORARIO: { rotulo: 'Sem horário', cor: 'cinza' },
   FUTURO: { rotulo: '–', cor: 'cinza' },
   EM_ANDAMENTO: { rotulo: 'Hoje', cor: 'azul' },
+  AFASTADO: { rotulo: 'Afastado', cor: 'azul' },
 };
 
 /** Mês exibido ao abrir: o atual, ou o anterior nos primeiros dias do mês (quando ainda há pouco a ver). */
@@ -192,7 +195,7 @@ export function CartaoPonto() {
                 </thead>
                 <tbody className="divide-y divide-borda">
                   {data.dias.map((d) => {
-                    const s = SITUACAO[d.apuracao.situacao];
+                    const s = d.afastamento && d.apuracao.situacao === 'AFASTADO' ? { rotulo: ROTULO_AFASTAMENTO[d.afastamento.tipo] ?? 'Afastado', cor: 'azul' as const } : SITUACAO[d.apuracao.situacao];
                     return (
                       <tr key={d.data} className={d.diaSemana === 0 ? 'bg-fundo/60' : ''}>
                         <td className="whitespace-nowrap px-5 py-2 tabular-nums">

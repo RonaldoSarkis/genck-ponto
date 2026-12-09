@@ -13,7 +13,7 @@ export class DashboardController {
     const inicioHoje = new Date(`${hoje}T00:00:00-03:00`);
     const doCliente = { empresa: { clienteId: u.clienteId } };
 
-    const [empresas, colaboradoresAtivos, marcacoesHoje, presentes, ultimas] = await Promise.all([
+    const [empresas, colaboradoresAtivos, marcacoesHoje, presentes, ultimas, afastados] = await Promise.all([
       this.prisma.empresa.count({ where: { clienteId: u.clienteId, ativo: true } }),
       this.prisma.colaborador.count({ where: { ...doCliente, ativo: true } }),
       this.prisma.marcacao.count({ where: { ...doCliente, dataHora: { gte: inicioHoje } } }),
@@ -24,6 +24,9 @@ export class DashboardController {
         take: 8,
         include: { colaborador: { select: { nome: true } } },
       }),
+      this.prisma.afastamento.count({
+        where: { colaborador: { ...doCliente, ativo: true }, canceladoEm: null, inicio: { lte: new Date(`${hoje}T00:00:00Z`) }, fim: { gte: new Date(`${hoje}T00:00:00Z`) } },
+      }),
     ]);
 
     return {
@@ -31,6 +34,7 @@ export class DashboardController {
       colaboradoresAtivos,
       marcacoesHoje,
       presentesHoje: presentes.length,
+      afastadosHoje: afastados,
       ultimasMarcacoes: ultimas.map((m) => ({ id: m.id, colaborador: m.colaborador.nome, dataHora: m.dataHora, origem: m.origem, nsr: m.nsr })),
     };
   }

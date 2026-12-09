@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Building2, Clock, UserCheck, Users } from 'lucide-react';
+import { Building2, Clock, Plane, UserCheck, Users } from 'lucide-react';
 import { api, fmt } from '../api';
 import { Cartao, Selo, Titulo, Vazio } from '../components/ui';
 
@@ -8,6 +8,7 @@ interface Resumo {
   colaboradoresAtivos: number;
   marcacoesHoje: number;
   presentesHoje: number;
+  afastadosHoje: number;
   ultimasMarcacoes: Array<{ id: string; colaborador: string; dataHora: string; origem: string; nsr: number }>;
 }
 
@@ -18,13 +19,14 @@ export function Painel() {
     { rotulo: 'Colaboradores ativos', valor: data?.colaboradoresAtivos, icone: Users },
     { rotulo: 'Presentes hoje', valor: data?.presentesHoje, icone: UserCheck },
     { rotulo: 'Marcações hoje', valor: data?.marcacoesHoje, icone: Clock },
+    { rotulo: 'Em férias ou afastados', valor: data?.afastadosHoje, icone: Plane },
     { rotulo: 'Empresas', valor: data?.empresas, icone: Building2 },
   ];
 
   return (
     <>
       <Titulo titulo="Painel" subtitulo="Visão geral do ponto da sua equipe hoje." />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {cards.map(({ rotulo, valor, icone: Icone }) => (
           <Cartao key={rotulo}>
             <div className="flex items-center justify-between">

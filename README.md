@@ -31,6 +31,7 @@ apps/
 ## Fase 2 (em andamento)
 
 - **Banco de horas**: regras por cliente (validade de 1 a 12 meses, o que entra no banco, multiplicador para folga e feriado), saldo com uso dos créditos mais antigos primeiro, horas a vencer e vencidas, folga compensatória que desconta do banco, lançamentos de saldo inicial, ajuste e pagamento em folha (só cancelados, nunca apagados). O colaborador vê o próprio saldo em "Meu ponto".
+- **Férias e afastamentos**: licenças (médica, maternidade, paternidade, acidente, luto, casamento etc.), suspensão e férias por período, sem falta nem débito no cartão. Férias com períodos aquisitivos, saldo, prazo para gozar, aviso de férias vencidas e as regras da CLT (até 3 frações, uma de 14 dias e as outras de 5, sem começar nos 2 dias antes de feriado ou repouso). O colaborador vê as próprias férias em "Meu ponto".
 
 ## Demo para testar no seu computador
 

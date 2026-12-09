@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './auth';
 import { Layout } from './components/Layout';
 import './index.css';
+import { Afastamentos } from './pages/Afastamentos';
 import { BancoHoras } from './pages/BancoHoras';
 import { CartaoPonto } from './pages/CartaoPonto';
 import { ConfigurarMfa } from './pages/ConfigurarMfa';
@@ -66,6 +67,7 @@ function Rotas() {
           <>
             <Route path="cartao-ponto" element={<CartaoPonto />} />
             <Route path="banco-horas" element={<BancoHoras />} />
+            <Route path="afastamentos" element={<Afastamentos />} />
             <Route path="colaboradores" element={<Colaboradores />} />
             <Route path="horarios" element={<Horarios />} />
             <Route path="empresas" element={<Empresas />} />

@@ -208,6 +208,7 @@ async function completar(clienteId: string) {
   await prisma.justificativa.createMany({ data: JUSTIFICATIVAS_PADRAO.map((j) => ({ ...j, clienteId })), skipDuplicates: true });
   const atestado = await prisma.justificativa.findFirst({ where: { clienteId, nome: 'Atestado médico' } });
   await prepararBancoDeHoras(clienteId);
+  await prepararFerias(clienteId);
   return { relogio, atestado };
 }
 
@@ -230,6 +231,22 @@ async function prepararBancoDeHoras(clienteId: string) {
       data: { colaboradorId: bruno.id, data: inicio, tipo: 'SALDO_INICIAL', minutos: 12 * 60, motivo: 'Saldo trazido do sistema anterior', autorId: admin.id },
     });
   }
+}
+
+/** Fase 2: férias programadas da Elisa (começam numa segunda, daqui a umas duas semanas). Só na primeira vez. */
+async function prepararFerias(clienteId: string) {
+  if (await prisma.afastamento.count({ where: { colaborador: { empresa: { clienteId } } } })) return;
+  const elisa = await prisma.colaborador.findFirst({ where: { empresa: { clienteId }, cpf: '71428793860' } });
+  const admin = await prisma.usuario.findFirst({ where: { clienteId, perfil: 'ADMIN' }, orderBy: { criadoEm: 'asc' } });
+  if (!elisa || !admin) return;
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const inicio = new Date(`${hoje}T00:00:00Z`);
+  inicio.setUTCDate(inicio.getUTCDate() + 14 + ((8 - inicio.getUTCDay()) % 7)); // segunda-feira
+  const fim = new Date(inicio);
+  fim.setUTCDate(fim.getUTCDate() + 19); // 20 dias
+  await prisma.afastamento.create({
+    data: { colaboradorId: elisa.id, tipo: 'FERIAS', inicio, fim, aquisitivoInicio: elisa.admissao, observacao: 'Primeira parte das férias', autorId: admin.id },
+  });
 }
 
 main()

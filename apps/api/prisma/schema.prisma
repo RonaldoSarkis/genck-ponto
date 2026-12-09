@@ -135,6 +135,8 @@ model Usuario {
   abonosCancelados           Abono[]            @relation("AbonoCancelador")
   lancamentosBanco           LancamentoBanco[]  @relation("LancamentoBancoAutor")
   lancamentosBancoCancelados LancamentoBanco[]  @relation("LancamentoBancoCancelador")
+  afastamentos               Afastamento[]      @relation("AfastamentoAutor")
+  afastamentosCancelados     Afastamento[]      @relation("AfastamentoCancelador")
 
   @@map("usuarios")
 }
@@ -161,6 +163,7 @@ model Colaborador {
   empresa          Empresa           @relation(fields: [empresaId], references: [id])
   regraBanco       RegraBancoHoras?  @relation(fields: [regraBancoId], references: [id])
   lancamentosBanco LancamentoBanco[]
+  afastamentos     Afastamento[]
   departamento     Departamento?     @relation(fields: [departamentoId], references: [id])
   funcao           Funcao?           @relation(fields: [funcaoId], references: [id])
   horario          Horario?          @relation(fields: [horarioId], references: [id])
@@ -470,4 +473,41 @@ model RedefinicaoSenha {
 
   @@index([usuarioId, criadoEm])
   @@map("redefinicoes_senha")
+}
+
+enum TipoAfastamento {
+  FERIAS
+  LICENCA_MEDICA
+  ACIDENTE_TRABALHO
+  LICENCA_MATERNIDADE
+  LICENCA_PATERNIDADE
+  LICENCA_CASAMENTO
+  LICENCA_LUTO
+  SERVICO_MILITAR
+  LICENCA_NAO_REMUNERADA
+  SUSPENSAO
+  OUTRO
+}
+
+// Férias e afastamentos por período. Não é apagado nem alterado: só cancelado, uma vez.
+model Afastamento {
+  id               String          @id @default(uuid())
+  colaboradorId    String          @map("colaborador_id")
+  tipo             TipoAfastamento
+  inicio           DateTime        @db.Date
+  fim              DateTime        @db.Date
+  // Só férias: início do período aquisitivo a que o gozo pertence
+  aquisitivoInicio DateTime?       @map("aquisitivo_inicio") @db.Date
+  observacao       String?
+  autorId          String          @map("autor_id")
+  criadoEm         DateTime        @default(now()) @map("criado_em")
+  canceladoEm      DateTime?       @map("cancelado_em")
+  canceladoPorId   String?         @map("cancelado_por_id")
+
+  colaborador  Colaborador @relation(fields: [colaboradorId], references: [id])
+  autor        Usuario     @relation("AfastamentoAutor", fields: [autorId], references: [id])
+  canceladoPor Usuario?    @relation("AfastamentoCancelador", fields: [canceladoPorId], references: [id])
+
+  @@index([colaboradorId, inicio])
+  @@map("afastamentos")
 }

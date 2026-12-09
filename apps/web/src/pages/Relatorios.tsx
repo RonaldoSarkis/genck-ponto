@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api, DIAS, fmt } from '../api';
 import { Logo } from '../components/Logo';
 import { Botao, Campo, Cartao, Selecao, Titulo, Vazio } from '../components/ui';
+import { ROTULO_AFASTAMENTO } from './Afastamentos';
 import { CartaoResp, SITUACAO } from './CartaoPonto';
 import { Colaborador, Empresa } from './tipos';
 
@@ -260,7 +261,7 @@ function Espelhos({ lista, carregando, periodo }: { lista?: CartaoResp[]; carreg
                   <td className="pr-2 text-right">{d.apuracao.abonadoMin ? fmt.minutos(d.apuracao.abonadoMin) : ''}</td>
                   <td className="pr-2 text-right">{d.apuracao.extrasMin ? fmt.minutos(d.apuracao.extrasMin) : ''}</td>
                   <td className="pr-2 text-right">{d.apuracao.debitoMin ? fmt.minutos(d.apuracao.debitoMin) : ''}</td>
-                  <td>{[d.feriado, ...d.abonos.map((a) => a.justificativa), ['NORMAL', 'FUTURO', 'EM_ANDAMENTO'].includes(d.apuracao.situacao) ? null : SITUACAO[d.apuracao.situacao]?.rotulo].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ')}</td>
+                  <td>{[d.feriado, d.afastamento ? ROTULO_AFASTAMENTO[d.afastamento.tipo] : null, ...d.abonos.map((a) => a.justificativa), ['NORMAL', 'FUTURO', 'EM_ANDAMENTO'].includes(d.apuracao.situacao) ? null : SITUACAO[d.apuracao.situacao]?.rotulo].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ')}</td>
                 </tr>
               ))}
             </tbody>

@@ -51,7 +51,7 @@ export class CartaoService {
     const de = new Date(`${datas[0]}T00:00:00-03:00`);
     const ate = new Date(`${datas[datas.length - 1]}T23:59:59-03:00`);
 
-    const [marcacoes, ajustes, feriados, abonos] = await Promise.all([
+    const [marcacoes, ajustes, feriados, abonos, afastamentos] = await Promise.all([
       this.prisma.marcacao.findMany({ where: { colaboradorId, dataHora: { gte: de, lte: ate } }, orderBy: { dataHora: 'asc' } }),
       this.prisma.ajusteMarcacao.findMany({
         where: { colaboradorId, OR: [{ dataHora: { gte: de, lte: ate } }, { marcacao: { dataHora: { gte: de, lte: ate } } }] },
@@ -62,7 +62,18 @@ export class CartaoService {
         include: { justificativa: { select: { nome: true, abona: true, compensaBanco: true } } },
         orderBy: { criadoEm: 'asc' },
       }),
+      this.prisma.afastamento.findMany({
+        where: {
+          colaboradorId,
+          canceladoEm: null,
+          inicio: { lte: new Date(`${datas[datas.length - 1]}T00:00:00Z`) },
+          fim: { gte: new Date(`${datas[0]}T00:00:00Z`) },
+        },
+        select: { id: true, tipo: true, inicio: true, fim: true },
+      }),
     ]);
+    const afastamentoDe = (data: string) =>
+      afastamentos.find((a) => a.inicio.toISOString().slice(0, 10) <= data && a.fim.toISOString().slice(0, 10) >= data);
     const abonosPorDia = new Map<string, typeof abonos>();
     for (const a of abonos) {
       const k = a.data.toISOString().slice(0, 10);
@@ -89,6 +100,7 @@ export class CartaoService {
     const regra = colaborador.regraBanco && colaborador.regraBanco.ativo ? regraDe(colaborador.regraBanco) : null;
     const inicioBanco = colaborador.bancoInicio?.toISOString().slice(0, 10) ?? colaborador.admissao.toISOString().slice(0, 10);
     const totais = {
+      diasAfastado: 0,
       bancoCreditoMin: 0,
       bancoDebitoMin: 0, previstoMin: 0, trabalhadoMin: 0, abonadoMin: 0, extrasMin: 0, debitoMin: 0, noturnoReduzidoMin: 0, faltas: 0, faltasJustificadas: 0, inconsistencias: 0 };
     const dias = datas.map((data) => {
@@ -100,6 +112,7 @@ export class CartaoService {
         (colaborador.demissao && data > colaborador.demissao.toISOString().slice(0, 10));
 
       const doDia = abonosPorDia.get(data) ?? [];
+      const afastamento = foraDoContrato ? undefined : afastamentoDe(data);
       const abonam = doDia.filter((a) => a.justificativa.abona);
       const entrada = {
         abono: abonam.length
@@ -110,12 +123,15 @@ export class CartaoService {
           : undefined,
         justificadoSemAbono: doDia.some((a) => !a.justificativa.abona),
         marcacoes: lista.filter((m) => !m.desconsiderada).map((m) => m.minutos),
-        jornada: foraDoContrato ? { folga: true } : jornadaDia,
+        // Em férias ou afastado não há jornada prevista: sem falta e sem débito.
+        jornada: foraDoContrato || afastamento ? { folga: true } : jornadaDia,
         feriado: feriadosSet.has(data),
         toleranciaMinutos: colaborador.horario?.toleranciaMinutos ?? 10,
       };
-      const apuracao: ResultadoApuracao =
+      let apuracao: ResultadoApuracao =
         data > hoje && !lista.length && !doDia.length ? DIA_FUTURO : data === hoje ? apurarDiaEmAndamento(entrada) : apurarDia(entrada);
+      if (afastamento && !apuracao.inconsistente) apuracao = { ...apuracao, situacao: 'AFASTADO' };
+      if (afastamento) totais.diasAfastado++;
       totais.previstoMin += apuracao.previstoMin;
       totais.trabalhadoMin += apuracao.trabalhadoMin;
       totais.abonadoMin += apuracao.abonadoMin;
@@ -152,6 +168,7 @@ export class CartaoService {
         data,
         diaSemana,
         feriado: feriadosSet.get(data) ?? null,
+        afastamento: afastamento ? { id: afastamento.id, tipo: afastamento.tipo } : null,
         marcacoes: lista.map(({ minutos: _m, ...resto }) => resto),
         abonos: doDia.map((a) => ({ id: a.id, justificativa: a.justificativa.nome, abona: a.justificativa.abona, inicio: a.inicio, fim: a.fim, observacao: a.observacao })),
         apuracao,

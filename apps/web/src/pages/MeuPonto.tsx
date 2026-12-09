@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, fmt, post } from '../api';
 import { useAuth } from '../auth';
 import { Botao, Cartao, Titulo } from '../components/ui';
+import { PeriodoAquisitivo, ROTULO_AFASTAMENTO, TabelaPeriodos } from './Afastamentos';
 import { ResumoSaldo, SaldoBanco } from './BancoHoras';
 
 interface Comprovante {
@@ -48,6 +49,13 @@ export function MeuPonto() {
   const { data: banco } = useQuery({
     queryKey: ['meu-banco'],
     queryFn: () => api<SaldoBanco>('/banco-horas/meu/saldo'),
+    enabled: vinculado,
+    staleTime: 5 * 60_000,
+  });
+
+  const { data: afast } = useQuery({
+    queryKey: ['meus-afastamentos'],
+    queryFn: () => api<{ afastamentos: Array<{ id: string; tipo: string; inicio: string; fim: string }>; ferias: { periodos: PeriodoAquisitivo[] } }>('/afastamentos/meus'),
     enabled: vinculado,
     staleTime: 5 * 60_000,
   });
@@ -129,6 +137,26 @@ export function MeuPonto() {
             <ResumoSaldo saldo={banco} />
             {!!banco.vencendo30DiasMin && (
               <p className="mt-3 text-sm text-amber-700">Você tem horas que vencem nos próximos 30 dias. Combine a compensação com seu gestor.</p>
+            )}
+          </Cartao>
+        )}
+
+        {afast && (
+          <Cartao>
+            <h2 className="mb-3 font-semibold">Minhas férias</h2>
+            <TabelaPeriodos periodos={afast.ferias.periodos} />
+            {!!afast.afastamentos.length && (
+              <>
+                <div className="mb-1 mt-4 text-xs font-medium text-texto-suave">Férias e afastamentos lançados</div>
+                <ul className="text-sm">
+                  {afast.afastamentos.slice(0, 6).map((a) => (
+                    <li key={a.id} className="flex justify-between border-b border-borda py-1">
+                      <span>{ROTULO_AFASTAMENTO[a.tipo]}</span>
+                      <span className="tabular-nums">{fmt.data(a.inicio)} a {fmt.data(a.fim)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
           </Cartao>
         )}
