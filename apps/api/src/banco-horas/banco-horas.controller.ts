@@ -1,4 +1,5 @@
 import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -120,6 +121,7 @@ export class BancoHorasController {
 
   /** Saldos de uma página de colaboradores que estão no banco. */
   @Get('saldos')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   async saldos(@Usuario() u: UsuarioLogado, @Query(new ZodPipe(ListaSchema)) q: z.infer<typeof ListaSchema>) {
     const where: Prisma.ColaboradorWhereInput = { empresa: { clienteId: u.clienteId }, ativo: true, regraBancoId: { not: null }, ...(q.empresaId ? { empresaId: q.empresaId } : {}) };
     const [total, colaboradores] = await Promise.all([
