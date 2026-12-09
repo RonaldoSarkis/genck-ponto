@@ -171,7 +171,7 @@ export class FechamentoController {
 
   @Post()
   @Perfis('ADMIN', 'GESTOR')
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async fechar(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(PeriodoSchema)) p: z.infer<typeof PeriodoSchema>) {
     const { empresa, colaboradores } = await this.validarPeriodo(u, p);
     const inicioLeitura = new Date();
