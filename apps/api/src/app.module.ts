@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { BancoHorasController } from './banco-horas/banco-horas.controller';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -57,6 +58,7 @@ import { UsuariosController } from './usuarios/usuarios.controller';
     AfdController,
     JustificativasController,
     RelatoriosController,
+    BancoHorasController,
   ],
   providers: [
     PrismaService,

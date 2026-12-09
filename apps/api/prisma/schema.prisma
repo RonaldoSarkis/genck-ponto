@@ -42,13 +42,14 @@ model Cliente {
   ativo     Boolean  @default(true)
   criadoEm  DateTime @default(now()) @map("criado_em")
 
-  empresas  Empresa[]
-  usuarios  Usuario[]
-  funcoes   Funcao[]
-  horarios  Horario[]
-  feriados  Feriado[]
-  auditoria Auditoria[]
+  empresas       Empresa[]
+  usuarios       Usuario[]
+  funcoes        Funcao[]
+  horarios       Horario[]
+  feriados       Feriado[]
+  auditoria      Auditoria[]
   justificativas Justificativa[]
+  regrasBanco    RegraBancoHoras[]
 
   @@map("clientes")
 }
@@ -64,7 +65,7 @@ model Empresa {
   ativo        Boolean  @default(true)
   criadoEm     DateTime @default(now()) @map("criado_em")
 
-  cliente       Cliente        @relation(fields: [clienteId], references: [id])
+  cliente       Cliente         @relation(fields: [clienteId], references: [id])
   departamentos Departamento[]
   colaboradores Colaborador[]
   equipamentos  Equipamento[]
@@ -114,24 +115,26 @@ model Usuario {
   ultimoLoginEm    DateTime? @map("ultimo_login_em")
 
   // Senha provisória (criada ou redefinida pelo administrador): obriga a troca no próximo acesso.
-  trocarSenha      Boolean   @default(false) @map("trocar_senha")
-  senhaAlteradaEm  DateTime? @map("senha_alterada_em")
+  trocarSenha     Boolean   @default(false) @map("trocar_senha")
+  senhaAlteradaEm DateTime? @map("senha_alterada_em")
 
   // MFA (TOTP). O segredo fica cifrado com AES-256-GCM (chave fora do banco).
-  mfaAtivo               Boolean  @default(false) @map("mfa_ativo")
-  mfaSegredoCifrado      String?  @map("mfa_segredo_cifrado")
-  mfaUltimoPasso         Int?     @map("mfa_ultimo_passo")
+  mfaAtivo              Boolean  @default(false) @map("mfa_ativo")
+  mfaSegredoCifrado     String?  @map("mfa_segredo_cifrado")
+  mfaUltimoPasso        Int?     @map("mfa_ultimo_passo")
   // Hashes SHA-256 dos códigos de recuperação ainda não usados
-  mfaCodigosRecuperacao  String[] @default([]) @map("mfa_codigos_recuperacao")
+  mfaCodigosRecuperacao String[] @default([]) @map("mfa_codigos_recuperacao")
 
-  cliente     Cliente          @relation(fields: [clienteId], references: [id])
-  colaborador Colaborador?     @relation(fields: [colaboradorId], references: [id])
-  ajustes     AjusteMarcacao[]
-  sessoes     Sessao[]
-  importacoes ImportacaoAfd[]
-  redefinicoes RedefinicaoSenha[]
-  abonos      Abono[]          @relation("AbonoAutor")
-  abonosCancelados Abono[]     @relation("AbonoCancelador")
+  cliente                    Cliente            @relation(fields: [clienteId], references: [id])
+  colaborador                Colaborador?       @relation(fields: [colaboradorId], references: [id])
+  ajustes                    AjusteMarcacao[]
+  sessoes                    Sessao[]
+  importacoes                ImportacaoAfd[]
+  redefinicoes               RedefinicaoSenha[]
+  abonos                     Abono[]            @relation("AbonoAutor")
+  abonosCancelados           Abono[]            @relation("AbonoCancelador")
+  lancamentosBanco           LancamentoBanco[]  @relation("LancamentoBancoAutor")
+  lancamentosBancoCancelados LancamentoBanco[]  @relation("LancamentoBancoCancelador")
 
   @@map("usuarios")
 }
@@ -151,27 +154,32 @@ model Colaborador {
   demissao       DateTime? @db.Date
   ativo          Boolean   @default(true)
   criadoEm       DateTime  @default(now()) @map("criado_em")
+  // Banco de horas: regra aplicada e data a partir da qual o saldo é apurado
+  regraBancoId   String?   @map("regra_banco_id")
+  bancoInicio    DateTime? @map("banco_inicio") @db.Date
 
-  empresa      Empresa          @relation(fields: [empresaId], references: [id])
-  departamento Departamento?    @relation(fields: [departamentoId], references: [id])
-  funcao       Funcao?          @relation(fields: [funcaoId], references: [id])
-  horario      Horario?         @relation(fields: [horarioId], references: [id])
-  usuario      Usuario?
-  marcacoes    Marcacao[]
-  ajustes      AjusteMarcacao[]
-  abonos       Abono[]
+  empresa          Empresa           @relation(fields: [empresaId], references: [id])
+  regraBanco       RegraBancoHoras?  @relation(fields: [regraBancoId], references: [id])
+  lancamentosBanco LancamentoBanco[]
+  departamento     Departamento?     @relation(fields: [departamentoId], references: [id])
+  funcao           Funcao?           @relation(fields: [funcaoId], references: [id])
+  horario          Horario?          @relation(fields: [horarioId], references: [id])
+  usuario          Usuario?
+  marcacoes        Marcacao[]
+  ajustes          AjusteMarcacao[]
+  abonos           Abono[]
 
   @@unique([empresaId, cpf])
   @@map("colaboradores")
 }
 
 model Horario {
-  id                 String   @id @default(uuid())
-  clienteId          String   @map("cliente_id")
-  nome               String
+  id                String   @id @default(uuid())
+  clienteId         String   @map("cliente_id")
+  nome              String
   // Tolerância diária total em minutos (CLT art. 58, §1º: até 10 min/dia)
-  toleranciaMinutos  Int      @default(10) @map("tolerancia_minutos")
-  criadoEm           DateTime @default(now()) @map("criado_em")
+  toleranciaMinutos Int      @default(10) @map("tolerancia_minutos")
+  criadoEm          DateTime @default(now()) @map("criado_em")
 
   cliente       Cliente       @relation(fields: [clienteId], references: [id])
   dias          HorarioDia[]
@@ -181,16 +189,16 @@ model Horario {
 }
 
 model HorarioDia {
-  id         String  @id @default(uuid())
-  horarioId  String  @map("horario_id")
+  id        String  @id @default(uuid())
+  horarioId String  @map("horario_id")
   // 0 = domingo ... 6 = sábado
-  diaSemana  Int     @map("dia_semana")
-  folga      Boolean @default(false)
+  diaSemana Int     @map("dia_semana")
+  folga     Boolean @default(false)
   // Horários no formato HH:mm
-  entrada1   String?
-  saida1     String?
-  entrada2   String?
-  saida2     String?
+  entrada1  String?
+  saida1    String?
+  entrada2  String?
+  saida2    String?
 
   horario Horario @relation(fields: [horarioId], references: [id], onDelete: Cascade)
 
@@ -299,15 +307,15 @@ model Auditoria {
 
 // Sessão de login. Só o hash SHA-256 do token de renovação é guardado.
 model Sessao {
-  id          String    @id @default(uuid())
-  usuarioId   String    @map("usuario_id")
-  tokenHash   String    @unique @map("token_hash")
-  mfaVerificado Boolean @default(false) @map("mfa_verificado")
-  criadoEm    DateTime  @default(now()) @map("criado_em")
-  expiraEm    DateTime  @map("expira_em")
-  revogadaEm  DateTime? @map("revogada_em")
-  ip          String?
-  userAgent   String?   @map("user_agent")
+  id            String    @id @default(uuid())
+  usuarioId     String    @map("usuario_id")
+  tokenHash     String    @unique @map("token_hash")
+  mfaVerificado Boolean   @default(false) @map("mfa_verificado")
+  criadoEm      DateTime  @default(now()) @map("criado_em")
+  expiraEm      DateTime  @map("expira_em")
+  revogadaEm    DateTime? @map("revogada_em")
+  ip            String?
+  userAgent     String?   @map("user_agent")
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
@@ -361,11 +369,13 @@ model ImportacaoAfd {
 
 // Motivos de ausência (atestado, folga compensatória...). "abona" = conta como tempo trabalhado.
 model Justificativa {
-  id        String  @id @default(uuid())
-  clienteId String  @map("cliente_id")
-  nome      String
-  abona     Boolean @default(true)
-  ativo     Boolean @default(true)
+  id            String  @id @default(uuid())
+  clienteId     String  @map("cliente_id")
+  nome          String
+  abona         Boolean @default(true)
+  // Folga compensatória: o tempo abonado sai do banco de horas
+  compensaBanco Boolean @default(false) @map("compensa_banco")
+  ativo         Boolean @default(true)
 
   cliente Cliente @relation(fields: [clienteId], references: [id])
   abonos  Abono[]
@@ -396,6 +406,54 @@ model Abono {
 
   @@index([colaboradorId, data])
   @@map("abonos")
+}
+
+// Regra de banco de horas (acordo individual: até 6 meses; coletivo: até 12).
+model RegraBancoHoras {
+  id                    String   @id @default(uuid())
+  clienteId             String   @map("cliente_id")
+  nome                  String
+  validadeMeses         Int      @map("validade_meses")
+  extrasParaBanco       Boolean  @default(true) @map("extras_para_banco")
+  debitosDoBanco        Boolean  @default(true) @map("debitos_do_banco")
+  faltasDoBanco         Boolean  @default(false) @map("faltas_do_banco")
+  multiplicadorDescanso Decimal  @default(1) @map("multiplicador_descanso") @db.Decimal(3, 2)
+  ativo                 Boolean  @default(true)
+  criadoEm              DateTime @default(now()) @map("criado_em")
+
+  cliente       Cliente       @relation(fields: [clienteId], references: [id])
+  colaboradores Colaborador[]
+
+  @@unique([clienteId, nome])
+  @@map("regras_banco_horas")
+}
+
+enum TipoLancamentoBanco {
+  SALDO_INICIAL
+  AJUSTE
+  PAGAMENTO
+}
+
+// Lançamento manual no banco (saldo inicial, ajuste, pagamento em folha). Só pode ser cancelado.
+model LancamentoBanco {
+  id             String              @id @default(uuid())
+  colaboradorId  String              @map("colaborador_id")
+  data           DateTime            @db.Date
+  tipo           TipoLancamentoBanco
+  // Positivo = crédito; negativo = débito
+  minutos        Int
+  motivo         String
+  autorId        String              @map("autor_id")
+  criadoEm       DateTime            @default(now()) @map("criado_em")
+  canceladoEm    DateTime?           @map("cancelado_em")
+  canceladoPorId String?             @map("cancelado_por_id")
+
+  colaborador  Colaborador @relation(fields: [colaboradorId], references: [id])
+  autor        Usuario     @relation("LancamentoBancoAutor", fields: [autorId], references: [id])
+  canceladoPor Usuario?    @relation("LancamentoBancoCancelador", fields: [canceladoPorId], references: [id])
+
+  @@index([colaboradorId, data])
+  @@map("lancamentos_banco")
 }
 
 // Pedido de "esqueci minha senha". Só o hash SHA-256 do token do link é guardado.

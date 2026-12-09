@@ -5,6 +5,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './auth';
 import { Layout } from './components/Layout';
 import './index.css';
+import { BancoHoras } from './pages/BancoHoras';
 import { CartaoPonto } from './pages/CartaoPonto';
 import { ConfigurarMfa } from './pages/ConfigurarMfa';
 import { Colaboradores } from './pages/Colaboradores';
@@ -64,6 +65,7 @@ function Rotas() {
         {gestor && (
           <>
             <Route path="cartao-ponto" element={<CartaoPonto />} />
+            <Route path="banco-horas" element={<BancoHoras />} />
             <Route path="colaboradores" element={<Colaboradores />} />
             <Route path="horarios" element={<Horarios />} />
             <Route path="empresas" element={<Empresas />} />

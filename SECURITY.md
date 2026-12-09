@@ -34,6 +34,7 @@ Não abra issue pública. Envie os detalhes diretamente para a equipe da Genck S
 | Esqueci minha senha | Resposta igual exista ou não o e-mail, e o e-mail é enviado depois da resposta (o tempo não revela contas). Token de 256 bits, uso único, 30 min, só o hash no banco; link novo invalida os anteriores; até 3 links por hora por conta e 3 pedidos por minuto por IP. Token no fragmento da URL (`#`), que não vai para servidores nem para o Referer, e é apagado da barra de endereço. Troca encerra todas as sessões; o MFA continua exigido. SMTP só com TLS 1.2+ em produção; falhas de envio não registram endereço nem conteúdo. | 6 testes e2e com servidor SMTP de teste; teste no navegador do fluxo completo |
 | Importação de AFD | Arquivo lido como texto, nunca executado; CRC-16 (KERMIT) de cada linha conferido, validado com AFD real de Control iD (16.187 linhas, 100%); limite de 10 MB só nessa rota (API e nginx); confere CNPJ do empregador e número de série do relógio; registros duplicados ignorados pelo NSR de origem; datas impossíveis ou no futuro recusadas; CPF/PIS mascarados nos avisos; arquivo não é guardado, só o SHA-256; lote de importação somente inclusão | Testes unitários do leitor e e2e (outro CNPJ, outro relógio, arquivo inválido, 11 MB → 413, reenvio sem duplicar, cadeia de hash íntegra) |
 | Justificativas e abonos | Abono nunca é apagado nem alterado: só cancelado uma vez, com autor e data (gatilho no banco). Aviso na tela para não registrar CID/diagnóstico (dado sensível). | Teste e2e tentando DELETE e UPDATE direto no banco |
+| Banco de horas | Validade limitada a 1–12 meses (CLT art. 59) e multiplicador a 1–3, conferidos na API e por restrição no banco. Lançamentos manuais (saldo inicial, ajuste, pagamento) exigem motivo, ficam com autor e data e nunca são apagados nem alterados: só cancelados uma vez (gatilho no banco). Regras e vínculos só pelo administrador; lançamentos por administrador ou gestor; o colaborador vê apenas o próprio saldo. Todas as ações vão para a auditoria. | 11 testes unitários do cálculo e 7 e2e (limites, permissões, isolamento entre clientes, UPDATE/DELETE direto no banco) |
 | Relatórios | Períodos limitados (62 dias) e número de colaboradores limitado; CSV gerado no navegador com proteção contra injeção de fórmulas (`=`, `+`, `-`, `@`) | Teste e2e de limites e isolamento |
 | Configuração | O servidor se recusa a subir com segredo fraco, chave inválida, banco sem TLS em produção, CORS sem https ou MFA desligado em produção | Testado manualmente na inicialização |
 | Dependências | 0 vulnerabilidades conhecidas (`pnpm audit`); verificação a cada build no CI; Dependabot semanal | Saída do `pnpm audit` |
@@ -62,6 +63,7 @@ Não abra issue pública. Envie os detalhes diretamente para a equipe da Genck S
 | 16 | Configuração do nginx: cabeçalhos de segurança sumiam nas rotas com `add_header` próprio (descoberto nos testes da demo) | Médio | Cabeçalhos incluídos em cada `location` |
 | 17 | `cross-spawn` com injeção de comando no Windows (alerta publicado depois da primeira auditoria) | Crítico (só na instalação) | Versão corrigida forçada |
 | 18 | Período enorme na URL do cartão de ponto (ex.: ano 1000 a 9999) gerava milhões de datas na memória antes do corte | Médio (negação de serviço) | Teto na geração de datas + limite de período nos relatórios e abonos |
+| 19 | Alteração parcial (PATCH) de justificativa voltava campos não enviados ao valor padrão: desativar uma justificativa "só registra o motivo" fazia ela passar a abonar (comportamento do `.partial()` do zod 4 com valores padrão). Encontrado na revisão desta fase. | Médio (integridade da apuração) | Esquemas de alteração sem valores padrão; teste e2e de regressão |
 
 ## 3. Riscos e limitações que ainda existem
 
@@ -78,6 +80,7 @@ Não abra issue pública. Envie os detalhes diretamente para a equipe da Genck S
 11. **Se duas abas renovarem a sessão no mesmo instante, o usuário pode ser desconectado.** É efeito colateral da detecção de roubo de sessão: afeta só a praticidade, não a segurança.
 12. **As GitHub Actions estão fixadas por versão, não por hash de commit.** O Dependabot acompanha as atualizações.
 13. **Ainda não houve teste de invasão independente.**
+14. **O saldo do banco de horas é recalculado a partir das marcações a cada consulta** (até 18 meses). Por isso, mudar uma regra ou corrigir uma marcação antiga muda o saldo do passado. O fechamento de período (próxima etapa desta fase) vai congelar os meses fechados. O cálculo é pesado: a lista de saldos vem em páginas de 20 colaboradores, e o limite geral de requisições por minuto se aplica.
 
 ## 4. Checklist de produção
 

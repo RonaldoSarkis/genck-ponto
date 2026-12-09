@@ -207,7 +207,29 @@ async function completar(clienteId: string) {
   }
   await prisma.justificativa.createMany({ data: JUSTIFICATIVAS_PADRAO.map((j) => ({ ...j, clienteId })), skipDuplicates: true });
   const atestado = await prisma.justificativa.findFirst({ where: { clienteId, nome: 'Atestado médico' } });
+  await prepararBancoDeHoras(clienteId);
   return { relogio, atestado };
+}
+
+/** Fase 2: regra de banco de horas com quatro colaboradores e um saldo trazido do "sistema anterior". Só na primeira vez. */
+async function prepararBancoDeHoras(clienteId: string) {
+  if (await prisma.regraBancoHoras.count({ where: { clienteId } })) return;
+  const regra = await prisma.regraBancoHoras.create({ data: { clienteId, nome: 'Acordo individual 6 meses', validadeMeses: 6, multiplicadorDescanso: 1 } });
+  await prisma.regraBancoHoras.create({ data: { clienteId, nome: 'Convenção coletiva 12 meses', validadeMeses: 12, multiplicadorDescanso: 2 } });
+  const admin = await prisma.usuario.findFirstOrThrow({ where: { clienteId, perfil: 'ADMIN' }, orderBy: { criadoEm: 'asc' } });
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const inicio = new Date(`${hoje}T00:00:00Z`);
+  inicio.setUTCDate(inicio.getUTCDate() - 21);
+  const membros = await prisma.colaborador.findMany({ where: { empresa: { clienteId }, cpf: { in: ['52998224725', '11144477735', '39053344705', '71428793860'] } } });
+  for (const c of membros) {
+    await prisma.colaborador.update({ where: { id: c.id }, data: { regraBancoId: regra.id, bancoInicio: inicio } });
+  }
+  const bruno = membros.find((c) => c.cpf === '11144477735');
+  if (bruno) {
+    await prisma.lancamentoBanco.create({
+      data: { colaboradorId: bruno.id, data: inicio, tipo: 'SALDO_INICIAL', minutos: 12 * 60, motivo: 'Saldo trazido do sistema anterior', autorId: admin.id },
+    });
+  }
 }
 
 main()

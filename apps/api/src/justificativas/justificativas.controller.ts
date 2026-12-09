@@ -10,7 +10,15 @@ import { PrismaService } from '../prisma/prisma.service';
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use AAAA-MM-DD');
 const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm');
 
-const JustificativaSchema = z.object({ nome: z.string().trim().min(2).max(60), abona: z.boolean().default(true) });
+const JustificativaBase = z.object({
+  nome: z.string().trim().min(2).max(60),
+  abona: z.boolean(),
+  // Folga compensatória: o tempo abonado sai do banco de horas (só faz sentido se abona).
+  compensaBanco: z.boolean(),
+});
+const JustificativaSchema = JustificativaBase.extend({ abona: z.boolean().default(true), compensaBanco: z.boolean().default(false) });
+// Sem valores padrão: no zod 4, .partial() manteria os defaults e uma alteração parcial sobrescreveria campos.
+const JustificativaAlteracao = JustificativaBase.partial().extend({ ativo: z.boolean().optional() });
 
 const AbonoSchema = z
   .object({
@@ -33,7 +41,7 @@ const MAX_DIAS = 31;
 export const JUSTIFICATIVAS_PADRAO = [
   { nome: 'Atestado médico', abona: true },
   { nome: 'Declaração de comparecimento', abona: true },
-  { nome: 'Folga compensatória', abona: true },
+  { nome: 'Folga compensatória', abona: true, compensaBanco: true },
   { nome: 'Serviço externo', abona: true },
   { nome: 'Falta não remunerada', abona: false },
 ];
@@ -57,6 +65,7 @@ export class JustificativasController {
 
   @Post('justificativas')
   async criar(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(JustificativaSchema)) dados: z.infer<typeof JustificativaSchema>) {
+    if (dados.compensaBanco && !dados.abona) throw new BadRequestException('Só justificativas que abonam podem compensar no banco de horas');
     try {
       const j = await this.prisma.justificativa.create({ data: { ...dados, clienteId: u.clienteId } });
       await this.auditoria.registrar(u, 'criar', 'justificativa', j.id, dados);
@@ -71,9 +80,11 @@ export class JustificativasController {
   async alterar(
     @Usuario() u: UsuarioLogado,
     @Param('id', new ParseUUIDPipe()) id: string,
-    @Body(new ZodPipe(JustificativaSchema.partial().extend({ ativo: z.boolean().optional() }))) dados: Partial<z.infer<typeof JustificativaSchema>> & { ativo?: boolean },
+    @Body(new ZodPipe(JustificativaAlteracao)) dados: z.infer<typeof JustificativaAlteracao>,
   ) {
-    if (!(await this.prisma.justificativa.findFirst({ where: { id, clienteId: u.clienteId } }))) throw new NotFoundException('Justificativa não encontrada');
+    const atual = await this.prisma.justificativa.findFirst({ where: { id, clienteId: u.clienteId } });
+    if (!atual) throw new NotFoundException('Justificativa não encontrada');
+    if ((dados.compensaBanco ?? atual.compensaBanco) && !(dados.abona ?? atual.abona)) throw new BadRequestException('Só justificativas que abonam podem compensar no banco de horas');
     const j = await this.prisma.justificativa.update({ where: { id }, data: dados });
     await this.auditoria.registrar(u, 'atualizar', 'justificativa', id, dados);
     return j;

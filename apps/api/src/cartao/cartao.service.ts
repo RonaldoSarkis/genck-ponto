@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { calcularSaldo, Lancamento, MovimentoDia, movimentoDoDia, RegraBanco } from '../apuracao/banco-horas';
 import { apurarDia, apurarDiaEmAndamento, DIA_FUTURO, ResultadoApuracao } from '../apuracao/apuracao';
 import { datasEntre, diaSemanaDe, hhmmParaMin, minParaHhmm, partesLocais } from '../apuracao/tempo';
 import { PrismaService } from '../prisma/prisma.service';
@@ -15,6 +16,24 @@ export interface MarcacaoCartao {
 
 /** Limite de período por consulta, para proteger o servidor. */
 const MAX_DIAS = 62;
+/** Até onde o saldo do banco olha para trás (validade máxima legal de 12 meses + folga). */
+const MESES_HISTORICO_BANCO = 18;
+
+function regraDe(r: { validadeMeses: number; extrasParaBanco: boolean; debitosDoBanco: boolean; faltasDoBanco: boolean; multiplicadorDescanso: { toString(): string } }): RegraBanco {
+  return {
+    validadeMeses: r.validadeMeses,
+    extrasParaBanco: r.extrasParaBanco,
+    debitosDoBanco: r.debitosDoBanco,
+    faltasDoBanco: r.faltasDoBanco,
+    multiplicadorDescanso: Number(r.multiplicadorDescanso.toString()),
+  };
+}
+
+function somarDias(iso: string, dias: number) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
 
 @Injectable()
 export class CartaoService {
@@ -24,7 +43,7 @@ export class CartaoService {
     const datas = datasEntre(inicio, fim, MAX_DIAS);
     const colaborador = await this.prisma.colaborador.findFirst({
       where: { id: colaboradorId, empresa: { clienteId } },
-      include: { empresa: true, horario: { include: { dias: true } } },
+      include: { empresa: true, horario: { include: { dias: true } }, regraBanco: true },
     });
     if (!colaborador) throw new NotFoundException('Colaborador não encontrado');
 
@@ -40,7 +59,7 @@ export class CartaoService {
       this.prisma.feriado.findMany({ where: { clienteId, data: { gte: new Date(`${datas[0]}T00:00:00Z`), lte: new Date(`${datas[datas.length - 1]}T00:00:00Z`) } } }),
       this.prisma.abono.findMany({
         where: { colaboradorId, canceladoEm: null, data: { gte: new Date(`${datas[0]}T00:00:00Z`), lte: new Date(`${datas[datas.length - 1]}T00:00:00Z`) } },
-        include: { justificativa: { select: { nome: true, abona: true } } },
+        include: { justificativa: { select: { nome: true, abona: true, compensaBanco: true } } },
         orderBy: { criadoEm: 'asc' },
       }),
     ]);
@@ -67,7 +86,11 @@ export class CartaoService {
     const feriadosSet = new Map(feriados.map((f) => [f.data.toISOString().slice(0, 10), f.descricao]));
 
     const hoje = partesLocais(new Date()).data;
-    const totais = { previstoMin: 0, trabalhadoMin: 0, abonadoMin: 0, extrasMin: 0, debitoMin: 0, noturnoReduzidoMin: 0, faltas: 0, faltasJustificadas: 0, inconsistencias: 0 };
+    const regra = colaborador.regraBanco && colaborador.regraBanco.ativo ? regraDe(colaborador.regraBanco) : null;
+    const inicioBanco = colaborador.bancoInicio?.toISOString().slice(0, 10) ?? colaborador.admissao.toISOString().slice(0, 10);
+    const totais = {
+      bancoCreditoMin: 0,
+      bancoDebitoMin: 0, previstoMin: 0, trabalhadoMin: 0, abonadoMin: 0, extrasMin: 0, debitoMin: 0, noturnoReduzidoMin: 0, faltas: 0, faltasJustificadas: 0, inconsistencias: 0 };
     const dias = datas.map((data) => {
       const diaSemana = diaSemanaDe(data);
       const lista = (porDia.get(data) ?? []).sort((a, b) => a.minutos - b.minutos);
@@ -103,6 +126,28 @@ export class CartaoService {
       if (apuracao.situacao === 'FALTA_JUSTIFICADA') totais.faltasJustificadas++;
       if (apuracao.inconsistente) totais.inconsistencias++;
 
+      // Banco de horas: só dias fechados (nem hoje nem futuro), sem inconsistência e dentro da vigência.
+      let banco: MovimentoDia | null = null;
+      if (regra && data >= inicioBanco && data < hoje && !apuracao.inconsistente && !foraDoContrato) {
+        const compensa = abonam.filter((a) => a.justificativa.compensaBanco);
+        const compensaMin = compensa.some((a) => !a.inicio || !a.fim)
+          ? apuracao.abonadoMin
+          : compensa.reduce((t, a) => t + Math.max(hhmmParaMin(a.fim!) - hhmmParaMin(a.inicio!), 0), 0);
+        banco = movimentoDoDia(
+          {
+            data,
+            extrasMin: apuracao.extrasMin,
+            debitoMin: apuracao.debitoMin,
+            situacao: apuracao.situacao,
+            descanso: apuracao.situacao === 'FOLGA' || apuracao.situacao === 'FERIADO',
+            compensadoMin: Math.min(compensaMin, apuracao.abonadoMin),
+          },
+          regra,
+        );
+        totais.bancoCreditoMin += banco.creditoMin;
+        totais.bancoDebitoMin += banco.debitoMin;
+      }
+
       return {
         data,
         diaSemana,
@@ -110,6 +155,7 @@ export class CartaoService {
         marcacoes: lista.map(({ minutos: _m, ...resto }) => resto),
         abonos: doDia.map((a) => ({ id: a.id, justificativa: a.justificativa.nome, abona: a.justificativa.abona, inicio: a.inicio, fim: a.fim, observacao: a.observacao })),
         apuracao,
+        banco: banco && { creditoMin: banco.creditoMin, debitoMin: banco.debitoMin },
       };
     });
 
@@ -117,8 +163,61 @@ export class CartaoService {
       colaborador: { id: colaborador.id, nome: colaborador.nome, cpf: colaborador.cpf, matricula: colaborador.matricula, horario: colaborador.horario?.nome ?? null },
       empresa: { razaoSocial: colaborador.empresa.razaoSocial, cnpj: colaborador.empresa.cnpj },
       periodo: { inicio: datas[0], fim: datas[datas.length - 1] },
+      bancoDeHoras: regra ? { regra: colaborador.regraBanco!.nome, inicio: inicioBanco } : null,
       dias,
       totais,
+    };
+  }
+
+  /**
+   * Saldo do banco de horas na data de referência.
+   * Recalculado a partir das marcações (janelas de 62 dias), olhando no máximo 18 meses para trás.
+   * Com o fechamento de período, os meses fechados passam a usar o saldo congelado.
+   */
+  async saldoBanco(clienteId: string, colaboradorId: string, referencia?: string) {
+    const colaborador = await this.prisma.colaborador.findFirst({
+      where: { id: colaboradorId, empresa: { clienteId } },
+      include: { regraBanco: true },
+    });
+    if (!colaborador) throw new NotFoundException('Colaborador não encontrado');
+    if (!colaborador.regraBanco) return { possuiBanco: false as const };
+
+    const hoje = partesLocais(new Date()).data;
+    const ref = referencia && referencia < hoje ? referencia : hoje;
+    const regra = regraDe(colaborador.regraBanco);
+    const limite = new Date(`${ref}T12:00:00Z`);
+    limite.setUTCMonth(limite.getUTCMonth() - MESES_HISTORICO_BANCO);
+    const inicio = [colaborador.bancoInicio, colaborador.admissao]
+      .filter((d): d is Date => !!d)
+      .map((d) => d.toISOString().slice(0, 10))
+      .concat(limite.toISOString().slice(0, 10))
+      .sort()
+      .pop()!;
+
+    const movimentos: MovimentoDia[] = [];
+    let pendentes = 0;
+    for (let de = inicio; de <= ref; de = somarDias(de, MAX_DIAS)) {
+      const ate = [somarDias(de, MAX_DIAS - 1), ref].sort()[0];
+      const cartao = await this.gerar(clienteId, colaboradorId, de, ate);
+      for (const d of cartao.dias) {
+        if (d.banco) movimentos.push({ data: d.data, ...d.banco });
+        if (d.apuracao.inconsistente && d.data < hoje) pendentes++;
+      }
+    }
+
+    const registros = await this.prisma.lancamentoBanco.findMany({
+      where: { colaboradorId, canceladoEm: null, data: { gte: new Date(`${inicio}T00:00:00Z`), lte: new Date(`${ref}T00:00:00Z`) } },
+      orderBy: [{ data: 'asc' }, { criadoEm: 'asc' }],
+    });
+    const lancamentos: Lancamento[] = registros.map((l) => ({ data: l.data.toISOString().slice(0, 10), minutos: l.minutos, pagamento: l.tipo === 'PAGAMENTO' }));
+
+    return {
+      possuiBanco: true as const,
+      regra: { id: colaborador.regraBanco.id, nome: colaborador.regraBanco.nome, ...regra },
+      inicio,
+      referencia: ref,
+      diasPendentes: pendentes,
+      ...calcularSaldo(movimentos, lancamentos, regra, ref),
     };
   }
 }

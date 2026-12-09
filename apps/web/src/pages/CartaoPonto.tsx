@@ -28,6 +28,7 @@ export interface Dia {
   marcacoes: Marcacao[];
   abonos: Abono[];
   apuracao: { previstoMin: number; trabalhadoMin: number; abonadoMin: number; extrasMin: number; debitoMin: number; noturnoReduzidoMin: number; situacao: string; inconsistente: boolean };
+  banco?: { creditoMin: number; debitoMin: number } | null;
 }
 interface Justificativa {
   id: string;
@@ -38,8 +39,9 @@ interface Justificativa {
 export interface CartaoResp {
   colaborador: { nome: string; cpf: string; matricula?: string; horario: string | null };
   empresa: { razaoSocial: string; cnpj: string };
+  bancoDeHoras?: { regra: string; inicio: string } | null;
   dias: Dia[];
-  totais: { previstoMin: number; trabalhadoMin: number; abonadoMin: number; extrasMin: number; debitoMin: number; noturnoReduzidoMin: number; faltas: number; faltasJustificadas: number; inconsistencias: number };
+  totais: { bancoCreditoMin: number; bancoDebitoMin: number; previstoMin: number; trabalhadoMin: number; abonadoMin: number; extrasMin: number; debitoMin: number; noturnoReduzidoMin: number; faltas: number; faltasJustificadas: number; inconsistencias: number };
 }
 
 export const SITUACAO: Record<string, { rotulo: string; cor: 'cinza' | 'azul' | 'verde' | 'vermelho' | 'amarelo' }> = {
@@ -150,7 +152,7 @@ export function CartaoPonto() {
         <Cartao><Vazio>Carregando...</Vazio></Cartao>
       ) : (
         <>
-          <div className="mb-6 grid gap-4 sm:grid-cols-4 xl:grid-cols-7">
+          <div className={`mb-6 grid gap-4 sm:grid-cols-4 ${data.bancoDeHoras ? "xl:grid-cols-8" : "xl:grid-cols-7"}`}>
             {[
               ['Previsto', fmt.minutos(data.totais.previstoMin)],
               ['Trabalhado', fmt.minutos(data.totais.trabalhadoMin)],
@@ -159,6 +161,7 @@ export function CartaoPonto() {
               ['Débito', fmt.minutos(data.totais.debitoMin)],
               ['Faltas', data.totais.faltasJustificadas ? `${data.totais.faltas} (+${data.totais.faltasJustificadas} just.)` : String(data.totais.faltas)],
               ['Inconsistências', String(data.totais.inconsistencias)],
+              ...(data.bancoDeHoras ? [['Banco no período', fmt.minutos(data.totais.bancoCreditoMin - data.totais.bancoDebitoMin)]] : []),
             ].map(([r, v]) => (
               <Cartao key={r} className="py-4">
                 <div className="text-xs text-texto-suave">{r}</div>
@@ -182,6 +185,7 @@ export function CartaoPonto() {
                     <th className="px-3 py-2 font-medium">Trabalhado</th>
                     <th className="px-3 py-2 font-medium">Extras</th>
                     <th className="px-3 py-2 font-medium">Débito</th>
+                    {data.bancoDeHoras && <th className="px-3 py-2 font-medium">Banco</th>}
                     <th className="px-3 py-2 font-medium">Situação</th>
                     <th className="px-3 py-2" />
                   </tr>
@@ -230,6 +234,7 @@ export function CartaoPonto() {
                         <td className="px-3 py-2 tabular-nums">{fmt.minutos(d.apuracao.trabalhadoMin)}</td>
                         <td className="px-3 py-2 tabular-nums text-emerald-700">{d.apuracao.extrasMin ? fmt.minutos(d.apuracao.extrasMin) : ''}</td>
                         <td className="px-3 py-2 tabular-nums text-red-700">{d.apuracao.debitoMin ? fmt.minutos(d.apuracao.debitoMin) : ''}</td>
+                        {data.bancoDeHoras && <td className="px-3 py-2 tabular-nums">{d.banco ? <MovBanco m={d.banco} /> : ''}</td>}
                         <td className="px-3 py-2"><Selo cor={s.cor}>{s.rotulo}</Selo></td>
                         <td className="whitespace-nowrap px-3 py-2 print:hidden">
                           <button onClick={() => setAjuste({ tipo: 'INCLUSAO', data: d.data })} className="rounded-full p-1 text-texto-suave hover:bg-genck-50 hover:text-genck-600" title="Incluir marcação" aria-label="Incluir marcação">
@@ -311,4 +316,10 @@ export function CartaoPonto() {
       </Modal>
     </>
   );
+}
+
+function MovBanco({ m }: { m: { creditoMin: number; debitoMin: number } }) {
+  const v = m.creditoMin - m.debitoMin;
+  if (!m.creditoMin && !m.debitoMin) return null;
+  return <span className={v < 0 ? 'text-red-700' : 'text-emerald-700'}>{v > 0 ? '+' : ''}{fmt.minutos(v)}</span>;
 }

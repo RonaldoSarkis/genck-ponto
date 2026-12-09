@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, fmt, post } from '../api';
 import { useAuth } from '../auth';
 import { Botao, Cartao, Titulo } from '../components/ui';
+import { ResumoSaldo, SaldoBanco } from './BancoHoras';
 
 interface Comprovante {
   titulo: string;
@@ -42,6 +43,13 @@ export function MeuPonto() {
     queryKey: ['meu-cartao', hoje],
     queryFn: () => api<{ dias: Array<{ marcacoes: Array<{ id: string; hora: string }> }> }>(`/cartao-ponto/meu?inicio=${hoje}&fim=${hoje}`),
     enabled: vinculado,
+  });
+
+  const { data: banco } = useQuery({
+    queryKey: ['meu-banco'],
+    queryFn: () => api<SaldoBanco>('/banco-horas/meu/saldo'),
+    enabled: vinculado,
+    staleTime: 5 * 60_000,
   });
 
   const registrar = useMutation({
@@ -112,6 +120,16 @@ export function MeuPonto() {
               <dt className="text-texto-suave">Código</dt>
               <dd className="break-all font-mono text-xs">{comp.codigoVerificacao}</dd>
             </dl>
+          </Cartao>
+        )}
+
+        {banco?.possuiBanco && (
+          <Cartao>
+            <h2 className="mb-3 font-semibold">Meu banco de horas</h2>
+            <ResumoSaldo saldo={banco} />
+            {!!banco.vencendo30DiasMin && (
+              <p className="mt-3 text-sm text-amber-700">Você tem horas que vencem nos próximos 30 dias. Combine a compensação com seu gestor.</p>
+            )}
           </Cartao>
         )}
       </div>

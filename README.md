@@ -28,6 +28,10 @@ apps/
 - **Justificativas e abonos** (atestado, declaração, folga compensatória...) por dia, período ou faixa de horário
 - **Relatórios**: resumo do período com exportação CSV e espelho de ponto para impressão/PDF
 
+## Fase 2 (em andamento)
+
+- **Banco de horas**: regras por cliente (validade de 1 a 12 meses, o que entra no banco, multiplicador para folga e feriado), saldo com uso dos créditos mais antigos primeiro, horas a vencer e vencidas, folga compensatória que desconta do banco, lançamentos de saldo inicial, ajuste e pagamento em folha (só cancelados, nunca apagados). O colaborador vê o próprio saldo em "Meu ponto".
+
 ## Demo para testar no seu computador
 
 Veja [demo/LEIA-ME.md](demo/LEIA-ME.md): sobe tudo com um comando (Docker Desktop), já com dados de exemplo.
