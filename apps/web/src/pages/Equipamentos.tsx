@@ -3,6 +3,7 @@ import { FileUp, History, Plus } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { api, ErroApi, fmt, post } from '../api';
 import { useAuth } from '../auth';
+import { ArquivosFiscais } from '../components/ArquivosFiscais';
 import { Botao, Campo, Cartao, Modal, Selecao, Selo, Titulo, Vazio } from '../components/ui';
 import { Empresa } from './tipos';
 
@@ -116,6 +117,7 @@ export function Equipamentos() {
         />
       )}
       {historico && <Historico onFechar={() => setHistorico(false)} />}
+      <ArquivosFiscais />
     </>
   );
 }

@@ -5,6 +5,7 @@ import { AbonosService } from './justificativas/abonos.service';
 import { NotificacoesController, NotificacoesService } from './notificacoes/notificacoes';
 import { SolicitacoesController } from './solicitacoes/solicitacoes.controller';
 import { FechamentoController } from './fechamento/fechamento.controller';
+import { ArquivosFiscaisController } from './afd/arquivos-fiscais.controller';
 import { BancoHorasController } from './banco-horas/banco-horas.controller';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
@@ -69,6 +70,7 @@ import { UsuariosController } from './usuarios/usuarios.controller';
     SolicitacoesController,
     NotificacoesController,
     FechamentoController,
+    ArquivosFiscaisController,
   ],
   providers: [
     NotificacoesService,
