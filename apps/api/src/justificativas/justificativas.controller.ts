@@ -1,11 +1,11 @@
 import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { datasEntre } from '../apuracao/tempo';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
 import { PrismaService } from '../prisma/prisma.service';
+import { AbonosService } from './abonos.service';
 
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use AAAA-MM-DD');
 const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:mm');
@@ -35,8 +35,6 @@ const AbonoSchema = z
   .refine((a) => !a.inicio || !a.fim || a.fim > a.inicio, { message: 'O fim precisa ser depois do início', path: ['fim'] })
   .refine((a) => !a.inicio || !a.dataFim || a.dataFim === a.dataInicio, { message: 'Abono por horário vale para um único dia', path: ['dataFim'] });
 
-/** Limite de dias por lançamento (atestados longos devem virar afastamento, na Fase 2). */
-const MAX_DIAS = 31;
 
 export const JUSTIFICATIVAS_PADRAO = [
   { nome: 'Atestado médico', abona: true },
@@ -52,6 +50,7 @@ export class JustificativasController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
+    private readonly abonos: AbonosService,
   ) {}
 
   @Get('justificativas')
@@ -92,33 +91,8 @@ export class JustificativasController {
 
   /** Lança a justificativa em um dia ou num período (um registro por dia). */
   @Post('abonos')
-  async lancar(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(AbonoSchema)) dados: z.infer<typeof AbonoSchema>) {
-    const [colaborador, justificativa] = await Promise.all([
-      this.prisma.colaborador.findFirst({ where: { id: dados.colaboradorId, empresa: { clienteId: u.clienteId } } }),
-      this.prisma.justificativa.findFirst({ where: { id: dados.justificativaId, clienteId: u.clienteId } }),
-    ]);
-    if (!colaborador) throw new NotFoundException('Colaborador não encontrado');
-    if (!justificativa) throw new NotFoundException('Justificativa não encontrada');
-    if (!justificativa.ativo) throw new ForbiddenException('Justificativa inativa');
-    const fim = dados.dataFim ?? dados.dataInicio;
-    if ((Date.parse(`${fim}T00:00:00Z`) - Date.parse(`${dados.dataInicio}T00:00:00Z`)) / 86_400_000 >= MAX_DIAS) {
-      throw new BadRequestException(`Lance no máximo ${MAX_DIAS} dias por vez`);
-    }
-    const dias = datasEntre(dados.dataInicio, fim);
-
-    await this.prisma.abono.createMany({
-      data: dias.map((d) => ({
-        colaboradorId: colaborador.id,
-        justificativaId: justificativa.id,
-        data: new Date(`${d}T00:00:00Z`),
-        inicio: dados.inicio ?? null,
-        fim: dados.fim ?? null,
-        observacao: dados.observacao ?? null,
-        autorId: u.sub,
-      })),
-    });
-    await this.auditoria.registrar(u, 'lancar', 'abono', colaborador.id, { justificativa: justificativa.nome, ...dados, dias: dias.length });
-    return { dias: dias.length };
+  lancar(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(AbonoSchema)) dados: z.infer<typeof AbonoSchema>) {
+    return this.abonos.lancar(u, dados);
   }
 
   /** O abono não é apagado: fica cancelado, com quem e quando cancelou. */

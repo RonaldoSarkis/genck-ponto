@@ -137,6 +137,9 @@ model Usuario {
   lancamentosBancoCancelados LancamentoBanco[]  @relation("LancamentoBancoCancelador")
   afastamentos               Afastamento[]      @relation("AfastamentoAutor")
   afastamentosCancelados     Afastamento[]      @relation("AfastamentoCancelador")
+  solicitacoesFeitas         Solicitacao[]      @relation("SolicitacaoSolicitante")
+  solicitacoesRespondidas    Solicitacao[]      @relation("SolicitacaoRespondente")
+  notificacoes               Notificacao[]
 
   @@map("usuarios")
 }
@@ -164,6 +167,7 @@ model Colaborador {
   regraBanco       RegraBancoHoras?  @relation(fields: [regraBancoId], references: [id])
   lancamentosBanco LancamentoBanco[]
   afastamentos     Afastamento[]
+  solicitacoes     Solicitacao[]
   departamento     Departamento?     @relation(fields: [departamentoId], references: [id])
   funcao           Funcao?           @relation(fields: [funcaoId], references: [id])
   horario          Horario?          @relation(fields: [horarioId], references: [id])
@@ -380,8 +384,9 @@ model Justificativa {
   compensaBanco Boolean @default(false) @map("compensa_banco")
   ativo         Boolean @default(true)
 
-  cliente Cliente @relation(fields: [clienteId], references: [id])
-  abonos  Abono[]
+  cliente      Cliente       @relation(fields: [clienteId], references: [id])
+  abonos       Abono[]
+  solicitacoes Solicitacao[]
 
   @@unique([clienteId, nome])
   @@map("justificativas")
@@ -510,4 +515,66 @@ model Afastamento {
 
   @@index([colaboradorId, inicio])
   @@map("afastamentos")
+}
+
+enum TipoSolicitacao {
+  INCLUSAO_MARCACAO
+  ABONO
+  FERIAS
+}
+
+enum StatusSolicitacao {
+  PENDENTE
+  APROVADA
+  RECUSADA
+  CANCELADA
+}
+
+// Pedido do colaborador (marcação esquecida, justificativa, férias). Só o status muda, uma vez.
+model Solicitacao {
+  id              String            @id @default(uuid())
+  colaboradorId   String            @map("colaborador_id")
+  solicitanteId   String            @map("solicitante_id")
+  tipo            TipoSolicitacao
+  status          StatusSolicitacao @default(PENDENTE)
+  // Marcação esquecida
+  dataHora        DateTime?         @map("data_hora")
+  // Abono e férias
+  dataInicio      DateTime?         @map("data_inicio") @db.Date
+  dataFim         DateTime?         @map("data_fim") @db.Date
+  horaInicio      String?           @map("hora_inicio")
+  horaFim         String?           @map("hora_fim")
+  justificativaId String?           @map("justificativa_id")
+  motivo          String
+  criadoEm        DateTime          @default(now()) @map("criado_em")
+  respondidoEm    DateTime?         @map("respondido_em")
+  respondidoPorId String?           @map("respondido_por_id")
+  resposta        String?
+  // Registro criado na aprovação (ajuste, abono ou afastamento)
+  resultadoId     String?           @map("resultado_id")
+
+  colaborador   Colaborador    @relation(fields: [colaboradorId], references: [id])
+  solicitante   Usuario        @relation("SolicitacaoSolicitante", fields: [solicitanteId], references: [id])
+  respondidoPor Usuario?       @relation("SolicitacaoRespondente", fields: [respondidoPorId], references: [id])
+  justificativa Justificativa? @relation(fields: [justificativaId], references: [id])
+
+  @@index([colaboradorId, criadoEm])
+  @@index([status, criadoEm])
+  @@map("solicitacoes")
+}
+
+// Aviso dentro do sistema. Não leva dado pessoal além do necessário (nome e tipo do pedido).
+model Notificacao {
+  id        String    @id @default(uuid())
+  usuarioId String    @map("usuario_id")
+  titulo    String
+  texto     String
+  link      String?
+  criadoEm  DateTime  @default(now()) @map("criado_em")
+  lidaEm    DateTime? @map("lida_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId, criadoEm])
+  @@map("notificacoes")
 }

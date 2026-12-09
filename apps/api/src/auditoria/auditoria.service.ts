@@ -9,8 +9,8 @@ export class AuditoriaService {
   constructor(private readonly prisma: PrismaService) {}
 
   /** Registra a ação. Dados sensíveis (CPF, PIS, senhas, tokens) são removidos antes de gravar. */
-  registrar(usuario: UsuarioLogado, acao: string, entidade: string, entidadeId?: string, dados?: unknown) {
-    return this.prisma.auditoria.create({
+  registrar(usuario: UsuarioLogado, acao: string, entidade: string, entidadeId?: string, dados?: unknown, db: Prisma.TransactionClient = this.prisma) {
+    return db.auditoria.create({
       data: {
         clienteId: usuario.clienteId,
         usuarioId: usuario.sub,

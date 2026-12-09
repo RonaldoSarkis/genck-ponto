@@ -1,17 +1,16 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Body, ConflictException, Controller, ForbiddenException, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { diasEntre, periodosAquisitivos, validarFerias } from '../apuracao/ferias';
+import { diasEntre } from '../apuracao/ferias';
 import { partesLocais } from '../apuracao/tempo';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
 import { PrismaService } from '../prisma/prisma.service';
+import { AfastamentosService } from './afastamentos.service';
 
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use AAAA-MM-DD');
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const dia = (s: string) => new Date(`${s}T00:00:00Z`);
-const br = (d: Date) => iso(d).split('-').reverse().join('/');
 
 export const TIPOS_AFASTAMENTO = [
   'FERIAS',
@@ -51,6 +50,7 @@ export class AfastamentosController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditoria: AuditoriaService,
+    private readonly servico: AfastamentosService,
   ) {}
 
   @Get()
@@ -93,65 +93,8 @@ export class AfastamentosController {
   }
 
   @Post()
-  async criar(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(AfastamentoSchema)) dados: z.infer<typeof AfastamentoSchema>) {
-    const c = await this.prisma.colaborador.findFirst({
-      where: { id: dados.colaboradorId, empresa: { clienteId: u.clienteId } },
-      include: { horario: { include: { dias: true } } },
-    });
-    if (!c) throw new NotFoundException('Colaborador não encontrado');
-    if (dados.inicio < iso(c.admissao)) throw new BadRequestException('O início é anterior à admissão');
-    if (c.demissao && dados.fim > iso(c.demissao)) throw new BadRequestException('O fim é posterior à demissão');
-
-    const sobreposto = await this.prisma.afastamento.findFirst({
-      where: { colaboradorId: c.id, canceladoEm: null, inicio: { lte: dia(dados.fim) }, fim: { gte: dia(dados.inicio) } },
-    });
-    if (sobreposto) throw new ConflictException(`Já existe um afastamento de ${br(sobreposto.inicio)} a ${br(sobreposto.fim)} nesse período`);
-
-    let aquisitivoInicio: string | undefined;
-    if (dados.tipo === 'FERIAS') {
-      const { periodos, gozos } = await this.feriasDe(c.id, iso(c.admissao), c.demissao ? iso(c.demissao) : null, dados.inicio);
-      const periodo = dados.aquisitivoInicio
-        ? periodos.find((p) => p.inicio === dados.aquisitivoInicio)
-        : periodos.find((p) => !p.emAquisicao && p.saldo > 0) ?? periodos.find((p) => p.saldo > 0);
-      if (!periodo) throw new BadRequestException('Não há período aquisitivo com saldo para essas férias');
-      // Feriados nos 2 dias seguintes ao início impedem começar as férias nesse dia.
-      const proximos = await this.prisma.feriado.findMany({
-        where: { clienteId: u.clienteId, data: { gt: dia(dados.inicio), lte: new Date(Date.parse(`${dados.inicio}T00:00:00Z`) + 2 * 86_400_000) } },
-        select: { data: true },
-      });
-      const repouso = new Set((c.horario?.dias ?? []).filter((d) => d.folga).map((d) => d.diaSemana));
-      if (!c.horario) repouso.add(0);
-      const erros = validarFerias(dados.inicio, dados.fim, {
-        periodo,
-        anteriores: gozos.filter((g) => g.aquisitivoInicio === periodo.inicio),
-        feriados: new Set(proximos.map((f) => iso(f.data))),
-        diasRepouso: repouso,
-      });
-      // Férias antes de completar o período aquisitivo só como antecipação combinada: o gestor confirma pela observação.
-      if (periodo.emAquisicao && !dados.observacao) erros.push('Período aquisitivo ainda não completo: registre na observação o acordo de antecipação');
-      if (erros.length) throw new BadRequestException(erros.join('. '));
-      aquisitivoInicio = periodo.inicio;
-    }
-
-    try {
-      const a = await this.prisma.afastamento.create({
-        data: {
-          colaboradorId: c.id,
-          tipo: dados.tipo,
-          inicio: dia(dados.inicio),
-          fim: dia(dados.fim),
-          aquisitivoInicio: aquisitivoInicio ? dia(aquisitivoInicio) : null,
-          observacao: dados.observacao ?? null,
-          autorId: u.sub,
-        },
-      });
-      // A observação pode conter dado de saúde: fica fora da trilha de auditoria.
-      await this.auditoria.registrar(u, 'criar', 'afastamento', a.id, { colaboradorId: c.id, tipo: dados.tipo, inicio: dados.inicio, fim: dados.fim, aquisitivoInicio });
-      return a;
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError) throw new BadRequestException('Dados inválidos para o afastamento');
-      throw e;
-    }
+  criar(@Usuario() u: UsuarioLogado, @Body(new ZodPipe(AfastamentoSchema)) dados: z.infer<typeof AfastamentoSchema>) {
+    return this.servico.criar(u, dados);
   }
 
   @Post(':id/cancelar')
@@ -168,18 +111,7 @@ export class AfastamentosController {
     const c = await this.prisma.colaborador.findFirst({ where: { id: colaboradorId, empresa: { clienteId } } });
     if (!c) throw new NotFoundException('Colaborador não encontrado');
     const hoje = partesLocais(new Date()).data;
-    const { periodos } = await this.feriasDe(c.id, iso(c.admissao), c.demissao ? iso(c.demissao) : null, hoje);
+    const { periodos } = await this.servico.feriasDe(c.id, iso(c.admissao), c.demissao ? iso(c.demissao) : null, hoje);
     return { admissao: iso(c.admissao), periodos };
-  }
-
-  private async feriasDe(colaboradorId: string, admissao: string, demissao: string | null, referencia: string) {
-    const registros = await this.prisma.afastamento.findMany({
-      where: { colaboradorId, tipo: 'FERIAS', canceladoEm: null },
-      select: { inicio: true, fim: true, aquisitivoInicio: true },
-    });
-    const gozos = registros.map((r) => ({ aquisitivoInicio: iso(r.aquisitivoInicio!), inicio: iso(r.inicio), fim: iso(r.fim) }));
-    // A referência vai até o início das férias pedidas, para permitir programar férias futuras.
-    const hoje = partesLocais(new Date()).data;
-    return { gozos, periodos: periodosAquisitivos(admissao, referencia > hoje ? referencia : hoje, gozos, demissao) };
   }
 }

@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrigemMarcacao, TipoAjuste } from '@prisma/client';
+import { OrigemMarcacao, Prisma, TipoAjuste } from '@prisma/client';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { UsuarioLogado } from '../common/auth';
 import { PrismaService } from '../prisma/prisma.service';
@@ -88,21 +88,22 @@ export class MarcacoesService {
   async ajustar(
     u: UsuarioLogado,
     dados: { colaboradorId: string; tipo: TipoAjuste; marcacaoId?: string; dataHora?: Date; motivo: string },
+    db: Prisma.TransactionClient = this.prisma,
   ) {
-    const colaborador = await this.prisma.colaborador.findFirst({
+    const colaborador = await db.colaborador.findFirst({
       where: { id: dados.colaboradorId, empresa: { clienteId: u.clienteId } },
     });
     if (!colaborador) throw new NotFoundException('Colaborador não encontrado');
 
     if (dados.tipo === 'DESCONSIDERACAO') {
       if (!dados.marcacaoId) throw new BadRequestException('Informe a marcação a desconsiderar');
-      const m = await this.prisma.marcacao.findFirst({ where: { id: dados.marcacaoId, colaboradorId: colaborador.id } });
+      const m = await db.marcacao.findFirst({ where: { id: dados.marcacaoId, colaboradorId: colaborador.id } });
       if (!m) throw new NotFoundException('Marcação não encontrada');
     } else if (!dados.dataHora) {
       throw new BadRequestException('Informe a data e hora da marcação incluída');
     }
 
-    const ajuste = await this.prisma.ajusteMarcacao.create({
+    const ajuste = await db.ajusteMarcacao.create({
       data: {
         colaboradorId: colaborador.id,
         tipo: dados.tipo,
@@ -112,7 +113,7 @@ export class MarcacoesService {
         autorId: u.sub,
       },
     });
-    await this.auditoria.registrar(u, 'ajustar', 'marcacao', ajuste.id, dados);
+    await this.auditoria.registrar(u, 'ajustar', 'marcacao', ajuste.id, dados, db);
     return ajuste;
   }
 
