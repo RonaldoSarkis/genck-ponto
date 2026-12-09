@@ -96,6 +96,23 @@ export async function api<T>(caminho: string, opcoes: RequestInit = {}, tentarRe
   }
 }
 
+/** Baixa um arquivo da API (com o token da sessão) e salva com o nome que o servidor indicar. */
+export async function baixar(caminho: string, tentarRenovar = true): Promise<void> {
+  const resp = await fetch(`/api${caminho}`, { credentials: 'same-origin', headers: { ...CSRF, ...(tokenAcesso ? { Authorization: `Bearer ${tokenAcesso}` } : {}) } });
+  if (resp.status === 401 && tentarRenovar) {
+    if (await renovarSessao()) return baixar(caminho, false);
+    aoPerderSessao();
+  }
+  if (!resp.ok) await ler(resp);
+  const nome = /filename="([^"]+)"/.exec(resp.headers.get('content-disposition') ?? '')?.[1] ?? 'arquivo.txt';
+  const url = URL.createObjectURL(await resp.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const patch = <T,>(caminho: string, dados: unknown) => api<T>(caminho, { method: 'PATCH', body: JSON.stringify(dados) });
 export const post = <T,>(caminho: string, dados?: unknown) => api<T>(caminho, { method: 'POST', body: dados === undefined ? undefined : JSON.stringify(dados) });
 

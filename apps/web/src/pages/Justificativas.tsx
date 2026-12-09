@@ -8,6 +8,7 @@ interface Justificativa {
   id: string;
   nome: string;
   abona: boolean;
+  compensaBanco: boolean;
   ativo: boolean;
 }
 
@@ -18,7 +19,8 @@ export function Justificativas() {
   const [aberto, setAberto] = useState(false);
   const [nome, setNome] = useState('');
   const [abona, setAbona] = useState(true);
-  const criar = useMutation({ mutationFn: () => post('/justificativas', { nome, abona }), onSuccess: () => (setAberto(false), setNome(''), atualizar()) });
+  const [compensaBanco, setCompensaBanco] = useState(false);
+  const criar = useMutation({ mutationFn: () => post('/justificativas', { nome, abona, compensaBanco: abona && compensaBanco }), onSuccess: () => (setAberto(false), setNome(''), atualizar()) });
   const alternar = useMutation({ mutationFn: (j: Justificativa) => patch(`/justificativas/${j.id}`, { ativo: !j.ativo }), onSuccess: atualizar });
   const enviar = (e: FormEvent) => (e.preventDefault(), criar.mutate());
 
@@ -50,7 +52,8 @@ export function Justificativas() {
               {data.map((j) => (
                 <tr key={j.id}>
                   <td className="px-5 py-3 font-medium">{j.nome}</td>
-                  <td className="px-5 py-3">{j.abona ? <Selo cor="azul">Abona (conta como trabalhado)</Selo> : <Selo cor="amarelo">Só registra o motivo</Selo>}</td>
+                  <td className="px-5 py-3">{j.abona ? <Selo cor="azul">Abona (conta como trabalhado)</Selo> : <Selo cor="amarelo">Só registra o motivo</Selo>}{' '}
+                    {j.compensaBanco && <Selo cor="verde">Desconta do banco de horas</Selo>}</td>
                   <td className="px-5 py-3">{j.ativo ? <Selo cor="verde">Ativa</Selo> : <Selo>Inativa</Selo>}</td>
                   <td className="px-5 text-right">
                     <Botao variante="fantasma" onClick={() => alternar.mutate(j)}>
@@ -70,6 +73,9 @@ export function Justificativas() {
           <Campo rotulo="Nome" required value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Doação de sangue" />
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={abona} onChange={(e) => setAbona(e.target.checked)} /> Abona: o tempo justificado conta como trabalhado
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" disabled={!abona} checked={abona && compensaBanco} onChange={(e) => setCompensaBanco(e.target.checked)} /> Folga compensatória: o tempo abonado sai do banco de horas
           </label>
           {criar.error && <p className="text-sm text-red-600">{(criar.error as Error).message}</p>}
           <div className="flex justify-end gap-2">

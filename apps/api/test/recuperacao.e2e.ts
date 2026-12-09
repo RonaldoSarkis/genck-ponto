@@ -59,6 +59,9 @@ describe('esqueci minha senha', () => {
   });
 
   it('pedido novo invalida o link anterior; token inventado é recusado', async () => {
+    // limpa antes: sem isso, o link do teste anterior podia ser lido como "primeiro"
+    // e o e-mail atrasado do primeiro pedido como "segundo"
+    smtp.mensagens.length = 0;
     await req('POST', '/auth/recuperar', { corpo: { email: EMAIL } });
     const primeiro = await ultimoLink(EMAIL);
     smtp.mensagens.length = 0;

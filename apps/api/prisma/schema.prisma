@@ -42,13 +42,14 @@ model Cliente {
   ativo     Boolean  @default(true)
   criadoEm  DateTime @default(now()) @map("criado_em")
 
-  empresas  Empresa[]
-  usuarios  Usuario[]
-  funcoes   Funcao[]
-  horarios  Horario[]
-  feriados  Feriado[]
-  auditoria Auditoria[]
+  empresas       Empresa[]
+  usuarios       Usuario[]
+  funcoes        Funcao[]
+  horarios       Horario[]
+  feriados       Feriado[]
+  auditoria      Auditoria[]
   justificativas Justificativa[]
+  regrasBanco    RegraBancoHoras[]
 
   @@map("clientes")
 }
@@ -64,12 +65,13 @@ model Empresa {
   ativo        Boolean  @default(true)
   criadoEm     DateTime @default(now()) @map("criado_em")
 
-  cliente       Cliente        @relation(fields: [clienteId], references: [id])
+  cliente       Cliente             @relation(fields: [clienteId], references: [id])
   departamentos Departamento[]
   colaboradores Colaborador[]
   equipamentos  Equipamento[]
   marcacoes     Marcacao[]
   importacoes   ImportacaoAfd[]
+  fechamentos   FechamentoPeriodo[]
 
   @@unique([clienteId, cnpj])
   @@map("empresas")
@@ -114,24 +116,33 @@ model Usuario {
   ultimoLoginEm    DateTime? @map("ultimo_login_em")
 
   // Senha provisória (criada ou redefinida pelo administrador): obriga a troca no próximo acesso.
-  trocarSenha      Boolean   @default(false) @map("trocar_senha")
-  senhaAlteradaEm  DateTime? @map("senha_alterada_em")
+  trocarSenha     Boolean   @default(false) @map("trocar_senha")
+  senhaAlteradaEm DateTime? @map("senha_alterada_em")
 
   // MFA (TOTP). O segredo fica cifrado com AES-256-GCM (chave fora do banco).
-  mfaAtivo               Boolean  @default(false) @map("mfa_ativo")
-  mfaSegredoCifrado      String?  @map("mfa_segredo_cifrado")
-  mfaUltimoPasso         Int?     @map("mfa_ultimo_passo")
+  mfaAtivo              Boolean  @default(false) @map("mfa_ativo")
+  mfaSegredoCifrado     String?  @map("mfa_segredo_cifrado")
+  mfaUltimoPasso        Int?     @map("mfa_ultimo_passo")
   // Hashes SHA-256 dos códigos de recuperação ainda não usados
-  mfaCodigosRecuperacao  String[] @default([]) @map("mfa_codigos_recuperacao")
+  mfaCodigosRecuperacao String[] @default([]) @map("mfa_codigos_recuperacao")
 
-  cliente     Cliente          @relation(fields: [clienteId], references: [id])
-  colaborador Colaborador?     @relation(fields: [colaboradorId], references: [id])
-  ajustes     AjusteMarcacao[]
-  sessoes     Sessao[]
-  importacoes ImportacaoAfd[]
-  redefinicoes RedefinicaoSenha[]
-  abonos      Abono[]          @relation("AbonoAutor")
-  abonosCancelados Abono[]     @relation("AbonoCancelador")
+  cliente                    Cliente             @relation(fields: [clienteId], references: [id])
+  colaborador                Colaborador?        @relation(fields: [colaboradorId], references: [id])
+  ajustes                    AjusteMarcacao[]
+  sessoes                    Sessao[]
+  importacoes                ImportacaoAfd[]
+  redefinicoes               RedefinicaoSenha[]
+  abonos                     Abono[]             @relation("AbonoAutor")
+  abonosCancelados           Abono[]             @relation("AbonoCancelador")
+  lancamentosBanco           LancamentoBanco[]   @relation("LancamentoBancoAutor")
+  lancamentosBancoCancelados LancamentoBanco[]   @relation("LancamentoBancoCancelador")
+  afastamentos               Afastamento[]       @relation("AfastamentoAutor")
+  afastamentosCancelados     Afastamento[]       @relation("AfastamentoCancelador")
+  solicitacoesFeitas         Solicitacao[]       @relation("SolicitacaoSolicitante")
+  solicitacoesRespondidas    Solicitacao[]       @relation("SolicitacaoRespondente")
+  notificacoes               Notificacao[]
+  fechamentos                FechamentoPeriodo[] @relation("FechamentoAutor")
+  reaberturas                FechamentoPeriodo[] @relation("FechamentoReabertura")
 
   @@map("usuarios")
 }
@@ -151,27 +162,35 @@ model Colaborador {
   demissao       DateTime? @db.Date
   ativo          Boolean   @default(true)
   criadoEm       DateTime  @default(now()) @map("criado_em")
+  // Banco de horas: regra aplicada e data a partir da qual o saldo é apurado
+  regraBancoId   String?   @map("regra_banco_id")
+  bancoInicio    DateTime? @map("banco_inicio") @db.Date
 
-  empresa      Empresa          @relation(fields: [empresaId], references: [id])
-  departamento Departamento?    @relation(fields: [departamentoId], references: [id])
-  funcao       Funcao?          @relation(fields: [funcaoId], references: [id])
-  horario      Horario?         @relation(fields: [horarioId], references: [id])
-  usuario      Usuario?
-  marcacoes    Marcacao[]
-  ajustes      AjusteMarcacao[]
-  abonos       Abono[]
+  empresa          Empresa           @relation(fields: [empresaId], references: [id])
+  regraBanco       RegraBancoHoras?  @relation(fields: [regraBancoId], references: [id])
+  lancamentosBanco LancamentoBanco[]
+  afastamentos     Afastamento[]
+  solicitacoes     Solicitacao[]
+  espelhos         EspelhoPonto[]
+  departamento     Departamento?     @relation(fields: [departamentoId], references: [id])
+  funcao           Funcao?           @relation(fields: [funcaoId], references: [id])
+  horario          Horario?          @relation(fields: [horarioId], references: [id])
+  usuario          Usuario?
+  marcacoes        Marcacao[]
+  ajustes          AjusteMarcacao[]
+  abonos           Abono[]
 
   @@unique([empresaId, cpf])
   @@map("colaboradores")
 }
 
 model Horario {
-  id                 String   @id @default(uuid())
-  clienteId          String   @map("cliente_id")
-  nome               String
+  id                String   @id @default(uuid())
+  clienteId         String   @map("cliente_id")
+  nome              String
   // Tolerância diária total em minutos (CLT art. 58, §1º: até 10 min/dia)
-  toleranciaMinutos  Int      @default(10) @map("tolerancia_minutos")
-  criadoEm           DateTime @default(now()) @map("criado_em")
+  toleranciaMinutos Int      @default(10) @map("tolerancia_minutos")
+  criadoEm          DateTime @default(now()) @map("criado_em")
 
   cliente       Cliente       @relation(fields: [clienteId], references: [id])
   dias          HorarioDia[]
@@ -181,16 +200,16 @@ model Horario {
 }
 
 model HorarioDia {
-  id         String  @id @default(uuid())
-  horarioId  String  @map("horario_id")
+  id        String  @id @default(uuid())
+  horarioId String  @map("horario_id")
   // 0 = domingo ... 6 = sábado
-  diaSemana  Int     @map("dia_semana")
-  folga      Boolean @default(false)
+  diaSemana Int     @map("dia_semana")
+  folga     Boolean @default(false)
   // Horários no formato HH:mm
-  entrada1   String?
-  saida1     String?
-  entrada2   String?
-  saida2     String?
+  entrada1  String?
+  saida1    String?
+  entrada2  String?
+  saida2    String?
 
   horario Horario @relation(fields: [horarioId], references: [id], onDelete: Cascade)
 
@@ -299,15 +318,15 @@ model Auditoria {
 
 // Sessão de login. Só o hash SHA-256 do token de renovação é guardado.
 model Sessao {
-  id          String    @id @default(uuid())
-  usuarioId   String    @map("usuario_id")
-  tokenHash   String    @unique @map("token_hash")
-  mfaVerificado Boolean @default(false) @map("mfa_verificado")
-  criadoEm    DateTime  @default(now()) @map("criado_em")
-  expiraEm    DateTime  @map("expira_em")
-  revogadaEm  DateTime? @map("revogada_em")
-  ip          String?
-  userAgent   String?   @map("user_agent")
+  id            String    @id @default(uuid())
+  usuarioId     String    @map("usuario_id")
+  tokenHash     String    @unique @map("token_hash")
+  mfaVerificado Boolean   @default(false) @map("mfa_verificado")
+  criadoEm      DateTime  @default(now()) @map("criado_em")
+  expiraEm      DateTime  @map("expira_em")
+  revogadaEm    DateTime? @map("revogada_em")
+  ip            String?
+  userAgent     String?   @map("user_agent")
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
@@ -361,14 +380,17 @@ model ImportacaoAfd {
 
 // Motivos de ausência (atestado, folga compensatória...). "abona" = conta como tempo trabalhado.
 model Justificativa {
-  id        String  @id @default(uuid())
-  clienteId String  @map("cliente_id")
-  nome      String
-  abona     Boolean @default(true)
-  ativo     Boolean @default(true)
+  id            String  @id @default(uuid())
+  clienteId     String  @map("cliente_id")
+  nome          String
+  abona         Boolean @default(true)
+  // Folga compensatória: o tempo abonado sai do banco de horas
+  compensaBanco Boolean @default(false) @map("compensa_banco")
+  ativo         Boolean @default(true)
 
-  cliente Cliente @relation(fields: [clienteId], references: [id])
-  abonos  Abono[]
+  cliente      Cliente       @relation(fields: [clienteId], references: [id])
+  abonos       Abono[]
+  solicitacoes Solicitacao[]
 
   @@unique([clienteId, nome])
   @@map("justificativas")
@@ -398,6 +420,54 @@ model Abono {
   @@map("abonos")
 }
 
+// Regra de banco de horas (acordo individual: até 6 meses; coletivo: até 12).
+model RegraBancoHoras {
+  id                    String   @id @default(uuid())
+  clienteId             String   @map("cliente_id")
+  nome                  String
+  validadeMeses         Int      @map("validade_meses")
+  extrasParaBanco       Boolean  @default(true) @map("extras_para_banco")
+  debitosDoBanco        Boolean  @default(true) @map("debitos_do_banco")
+  faltasDoBanco         Boolean  @default(false) @map("faltas_do_banco")
+  multiplicadorDescanso Decimal  @default(1) @map("multiplicador_descanso") @db.Decimal(3, 2)
+  ativo                 Boolean  @default(true)
+  criadoEm              DateTime @default(now()) @map("criado_em")
+
+  cliente       Cliente       @relation(fields: [clienteId], references: [id])
+  colaboradores Colaborador[]
+
+  @@unique([clienteId, nome])
+  @@map("regras_banco_horas")
+}
+
+enum TipoLancamentoBanco {
+  SALDO_INICIAL
+  AJUSTE
+  PAGAMENTO
+}
+
+// Lançamento manual no banco (saldo inicial, ajuste, pagamento em folha). Só pode ser cancelado.
+model LancamentoBanco {
+  id             String              @id @default(uuid())
+  colaboradorId  String              @map("colaborador_id")
+  data           DateTime            @db.Date
+  tipo           TipoLancamentoBanco
+  // Positivo = crédito; negativo = débito
+  minutos        Int
+  motivo         String
+  autorId        String              @map("autor_id")
+  criadoEm       DateTime            @default(now()) @map("criado_em")
+  canceladoEm    DateTime?           @map("cancelado_em")
+  canceladoPorId String?             @map("cancelado_por_id")
+
+  colaborador  Colaborador @relation(fields: [colaboradorId], references: [id])
+  autor        Usuario     @relation("LancamentoBancoAutor", fields: [autorId], references: [id])
+  canceladoPor Usuario?    @relation("LancamentoBancoCancelador", fields: [canceladoPorId], references: [id])
+
+  @@index([colaboradorId, data])
+  @@map("lancamentos_banco")
+}
+
 // Pedido de "esqueci minha senha". Só o hash SHA-256 do token do link é guardado.
 model RedefinicaoSenha {
   id        String    @id @default(uuid())
@@ -412,4 +482,152 @@ model RedefinicaoSenha {
 
   @@index([usuarioId, criadoEm])
   @@map("redefinicoes_senha")
+}
+
+enum TipoAfastamento {
+  FERIAS
+  LICENCA_MEDICA
+  ACIDENTE_TRABALHO
+  LICENCA_MATERNIDADE
+  LICENCA_PATERNIDADE
+  LICENCA_CASAMENTO
+  LICENCA_LUTO
+  SERVICO_MILITAR
+  LICENCA_NAO_REMUNERADA
+  SUSPENSAO
+  OUTRO
+}
+
+// Férias e afastamentos por período. Não é apagado nem alterado: só cancelado, uma vez.
+model Afastamento {
+  id               String          @id @default(uuid())
+  colaboradorId    String          @map("colaborador_id")
+  tipo             TipoAfastamento
+  inicio           DateTime        @db.Date
+  fim              DateTime        @db.Date
+  // Só férias: início do período aquisitivo a que o gozo pertence
+  aquisitivoInicio DateTime?       @map("aquisitivo_inicio") @db.Date
+  observacao       String?
+  autorId          String          @map("autor_id")
+  criadoEm         DateTime        @default(now()) @map("criado_em")
+  canceladoEm      DateTime?       @map("cancelado_em")
+  canceladoPorId   String?         @map("cancelado_por_id")
+
+  colaborador  Colaborador @relation(fields: [colaboradorId], references: [id])
+  autor        Usuario     @relation("AfastamentoAutor", fields: [autorId], references: [id])
+  canceladoPor Usuario?    @relation("AfastamentoCancelador", fields: [canceladoPorId], references: [id])
+
+  @@index([colaboradorId, inicio])
+  @@map("afastamentos")
+}
+
+enum TipoSolicitacao {
+  INCLUSAO_MARCACAO
+  ABONO
+  FERIAS
+}
+
+enum StatusSolicitacao {
+  PENDENTE
+  APROVADA
+  RECUSADA
+  CANCELADA
+}
+
+// Pedido do colaborador (marcação esquecida, justificativa, férias). Só o status muda, uma vez.
+model Solicitacao {
+  id              String            @id @default(uuid())
+  colaboradorId   String            @map("colaborador_id")
+  solicitanteId   String            @map("solicitante_id")
+  tipo            TipoSolicitacao
+  status          StatusSolicitacao @default(PENDENTE)
+  // Marcação esquecida
+  dataHora        DateTime?         @map("data_hora")
+  // Abono e férias
+  dataInicio      DateTime?         @map("data_inicio") @db.Date
+  dataFim         DateTime?         @map("data_fim") @db.Date
+  horaInicio      String?           @map("hora_inicio")
+  horaFim         String?           @map("hora_fim")
+  justificativaId String?           @map("justificativa_id")
+  motivo          String
+  criadoEm        DateTime          @default(now()) @map("criado_em")
+  respondidoEm    DateTime?         @map("respondido_em")
+  respondidoPorId String?           @map("respondido_por_id")
+  resposta        String?
+  // Registro criado na aprovação (ajuste, abono ou afastamento)
+  resultadoId     String?           @map("resultado_id")
+
+  colaborador   Colaborador    @relation(fields: [colaboradorId], references: [id])
+  solicitante   Usuario        @relation("SolicitacaoSolicitante", fields: [solicitanteId], references: [id])
+  respondidoPor Usuario?       @relation("SolicitacaoRespondente", fields: [respondidoPorId], references: [id])
+  justificativa Justificativa? @relation(fields: [justificativaId], references: [id])
+
+  @@index([colaboradorId, criadoEm])
+  @@index([status, criadoEm])
+  @@map("solicitacoes")
+}
+
+// Aviso dentro do sistema. Não leva dado pessoal além do necessário (nome e tipo do pedido).
+model Notificacao {
+  id        String    @id @default(uuid())
+  usuarioId String    @map("usuario_id")
+  titulo    String
+  texto     String
+  link      String?
+  criadoEm  DateTime  @default(now()) @map("criado_em")
+  lidaEm    DateTime? @map("lida_em")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId, criadoEm])
+  @@map("notificacoes")
+}
+
+// Fechamento do período: congela o espelho de cada colaborador e impede ajustes nas datas fechadas.
+model FechamentoPeriodo {
+  id               String    @id @default(uuid())
+  empresaId        String    @map("empresa_id")
+  inicio           DateTime  @db.Date
+  fim              DateTime  @db.Date
+  fechadoPorId     String    @map("fechado_por_id")
+  fechadoEm        DateTime  @default(now()) @map("fechado_em")
+  reabertoEm       DateTime? @map("reaberto_em")
+  reabertoPorId    String?   @map("reaberto_por_id")
+  motivoReabertura String?   @map("motivo_reabertura")
+
+  empresa     Empresa        @relation(fields: [empresaId], references: [id])
+  fechadoPor  Usuario        @relation("FechamentoAutor", fields: [fechadoPorId], references: [id])
+  reabertoPor Usuario?       @relation("FechamentoReabertura", fields: [reabertoPorId], references: [id])
+  espelhos    EspelhoPonto[]
+
+  @@index([empresaId, inicio])
+  @@map("fechamentos_periodo")
+}
+
+enum StatusEspelho {
+  PENDENTE
+  ASSINADO
+  CONTESTADO
+}
+
+// Espelho de ponto congelado no fechamento, com hash SHA-256 do conteúdo.
+model EspelhoPonto {
+  id            String        @id @default(uuid())
+  fechamentoId  String        @map("fechamento_id")
+  colaboradorId String        @map("colaborador_id")
+  dados         Json
+  hash          String
+  criadoEm      DateTime      @default(now()) @map("criado_em")
+  status        StatusEspelho @default(PENDENTE)
+  respondidoEm  DateTime?     @map("respondido_em")
+  ip            String?
+  userAgent     String?       @map("user_agent")
+  contestacao   String?
+
+  fechamento  FechamentoPeriodo @relation(fields: [fechamentoId], references: [id])
+  colaborador Colaborador       @relation(fields: [colaboradorId], references: [id])
+
+  @@unique([fechamentoId, colaboradorId])
+  @@index([colaboradorId, criadoEm])
+  @@map("espelhos_ponto")
 }

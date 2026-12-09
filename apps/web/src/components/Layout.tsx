@@ -1,12 +1,17 @@
-import { Building2, CalendarClock, CalendarOff, Clock, FileBarChart, FileCheck, HardDrive, Fingerprint, LayoutDashboard, LogOut, Menu, ShieldCheck, UserCircle, Users, X } from 'lucide-react';
+import { Building2, ClipboardList, FileSignature, Inbox, Lock, Plane, Scale, CalendarClock, CalendarOff, Clock, FileBarChart, FileCheck, HardDrive, Fingerprint, LayoutDashboard, LogOut, Menu, ShieldCheck, UserCircle, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { Avisos } from './Avisos';
 import { Logo } from './Logo';
 
 const MENU = [
   { para: '/', rotulo: 'Painel', icone: LayoutDashboard, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/cartao-ponto', rotulo: 'Cartão de ponto', icone: CalendarClock, perfis: ['ADMIN', 'GESTOR'] },
+  { para: '/solicitacoes', rotulo: 'Solicitações', icone: Inbox, perfis: ['ADMIN', 'GESTOR'] },
+  { para: '/fechamentos', rotulo: 'Fechamento', icone: Lock, perfis: ['ADMIN', 'GESTOR'] },
+  { para: '/banco-horas', rotulo: 'Banco de horas', icone: Scale, perfis: ['ADMIN', 'GESTOR'] },
+  { para: '/afastamentos', rotulo: 'Férias e afastamentos', icone: Plane, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/colaboradores', rotulo: 'Colaboradores', icone: Users, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/horarios', rotulo: 'Horários', icone: Clock, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/relatorios', rotulo: 'Relatórios', icone: FileBarChart, perfis: ['ADMIN', 'GESTOR'] },
@@ -16,13 +21,15 @@ const MENU = [
   { para: '/empresas', rotulo: 'Empresas', icone: Building2, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/usuarios', rotulo: 'Usuários', icone: ShieldCheck, perfis: ['ADMIN'] },
   { para: '/meu-ponto', rotulo: 'Meu ponto', icone: Fingerprint, perfis: ['ADMIN', 'GESTOR', 'COLABORADOR'] },
+  { para: '/minhas-solicitacoes', rotulo: 'Minhas solicitações', icone: ClipboardList, perfis: ['ADMIN', 'GESTOR', 'COLABORADOR'], vinculado: true },
+  { para: '/meus-espelhos', rotulo: 'Meus espelhos', icone: FileSignature, perfis: ['ADMIN', 'GESTOR', 'COLABORADOR'], vinculado: true },
   { para: '/minha-conta', rotulo: 'Minha conta', icone: UserCircle, perfis: ['ADMIN', 'GESTOR', 'COLABORADOR'] },
 ];
 
 export function Layout() {
   const { sessao, sair } = useAuth();
   const [aberto, setAberto] = useState(false);
-  const itens = MENU.filter((i) => i.perfis.includes(sessao!.usuario.perfil));
+  const itens = MENU.filter((i) => i.perfis.includes(sessao!.usuario.perfil) && (!('vinculado' in i) || !!sessao!.usuario.colaboradorId));
 
   return (
     <div className="flex min-h-screen">
@@ -31,6 +38,9 @@ export function Layout() {
       >
         <div className="mb-8 flex items-center justify-between px-2">
           <Logo claro />
+          <div className="hidden lg:block">
+            <Avisos claro />
+          </div>
           <button className="lg:hidden" onClick={() => setAberto(false)} aria-label="Fechar menu">
             <X size={20} />
           </button>
@@ -67,6 +77,9 @@ export function Layout() {
             <Menu size={22} />
           </button>
           <Logo />
+          <div className="ml-auto">
+            <Avisos />
+          </div>
         </header>
         <main className="flex-1 p-4 sm:p-8 print:p-0">
           <Outlet />

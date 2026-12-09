@@ -32,6 +32,11 @@ const Esquema = z
     SMTP_FROM: z.string().min(3).default('Genck Ponto <nao-responda@genck.com.br>'),
     // starttls (porta 587), tls (porta 465) ou nenhum (só para servidor de testes local)
     SMTP_TLS: z.enum(['starttls', 'tls', 'nenhum']).default('starttls'),
+    // Identificação legal do sistema nos arquivos da Portaria 671 (AFD do REP-P e AEJ)
+    REP_P_INPI: z.string().regex(/^\d{1,17}$/, 'REP_P_INPI: só dígitos (registro do programa no INPI)').optional(),
+    DESENVOLVEDOR_DOC: z.string().regex(/^(\d{11}|\d{14})$/, 'DESENVOLVEDOR_DOC: CNPJ ou CPF, só dígitos').optional(),
+    DESENVOLVEDOR_NOME: z.string().min(2).max(150).default('Genck Soluções'),
+    DESENVOLVEDOR_EMAIL: z.string().email().max(50).optional(),
   })
   .superRefine((c, ctx) => {
     if (c.SMTP_HOST && !c.APP_URL) ctx.addIssue({ code: 'custom', message: 'Com e-mail ligado, informe APP_URL (endereço do painel, usado no link)', path: ['APP_URL'] });

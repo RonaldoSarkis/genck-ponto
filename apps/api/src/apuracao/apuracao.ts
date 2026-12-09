@@ -21,7 +21,7 @@ export interface EntradaApuracao {
   justificadoSemAbono?: boolean;
 }
 
-export type Situacao = 'NORMAL' | 'FALTA' | 'FALTA_JUSTIFICADA' | 'ABONADO' | 'FOLGA' | 'FERIADO' | 'INCOMPLETO' | 'SEM_HORARIO' | 'FUTURO' | 'EM_ANDAMENTO';
+export type Situacao = 'NORMAL' | 'FALTA' | 'FALTA_JUSTIFICADA' | 'ABONADO' | 'FOLGA' | 'FERIADO' | 'INCOMPLETO' | 'SEM_HORARIO' | 'FUTURO' | 'EM_ANDAMENTO' | 'AFASTADO';
 
 export interface ResultadoApuracao {
   previstoMin: number;

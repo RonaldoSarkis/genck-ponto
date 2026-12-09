@@ -111,11 +111,13 @@ describe('MFA para gestores', () => {
     expect(r.cabecalhos.get('set-cookie')).toBeNull();
     const errado = await req('POST', '/auth/mfa/verificar', { corpo: { desafio: r.corpo.desafio, codigo: '000000' } });
     expect(errado.status).toBe(401);
-    const certo = await req('POST', '/auth/mfa/verificar', { corpo: { desafio: r.corpo.desafio, codigo: codigoTotp(segredo, passoAtual() + 1) } });
+    // Passo calculado uma vez só: se a janela de 30 s virar no meio do teste, o código continua o mesmo.
+    const passo = passoAtual() + 1;
+    const certo = await req('POST', '/auth/mfa/verificar', { corpo: { desafio: r.corpo.desafio, codigo: codigoTotp(segredo, passo) } });
     expect(certo.status).toBe(200);
     // o mesmo código não vale duas vezes
     const r2 = await req('POST', '/auth/login', { corpo: { email: 'admin@genck.local', senha: SENHA } });
-    const repetido = await req('POST', '/auth/mfa/verificar', { corpo: { desafio: r2.corpo.desafio, codigo: codigoTotp(segredo, passoAtual() + 1) } });
+    const repetido = await req('POST', '/auth/mfa/verificar', { corpo: { desafio: r2.corpo.desafio, codigo: codigoTotp(segredo, passo) } });
     expect(repetido.status).toBe(401);
   });
 

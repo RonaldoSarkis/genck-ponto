@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api, DIAS, fmt } from '../api';
 import { Logo } from '../components/Logo';
 import { Botao, Campo, Cartao, Selecao, Titulo, Vazio } from '../components/ui';
+import { ROTULO_AFASTAMENTO } from './Afastamentos';
 import { CartaoResp, SITUACAO } from './CartaoPonto';
 import { Colaborador, Empresa } from './tipos';
 
@@ -56,7 +57,7 @@ export function Relatorios() {
   const exportar = () => {
     const l = resumo.data?.linhas ?? [];
     baixarCsv(`resumo-ponto_${periodo.inicio}_${periodo.fim}.csv`, [
-      ['Colaborador', 'Matrícula', 'Empresa', 'Previsto', 'Trabalhado', 'Abonado', 'Extras', 'Débito', 'Noturno (reduzido)', 'Faltas', 'Faltas justificadas', 'Inconsistências'],
+      ['Colaborador', 'Matrícula', 'Empresa', 'Previsto', 'Trabalhado', 'Abonado', 'Extras', 'Débito', 'Noturno (reduzido)', 'Faltas', 'Faltas justificadas', 'Inconsistências', 'Banco de horas (período)'],
       ...l.map((x) => [
         x.colaborador.nome,
         x.colaborador.matricula ?? '',
@@ -70,6 +71,7 @@ export function Relatorios() {
         x.totais.faltas,
         x.totais.faltasJustificadas,
         x.totais.inconsistencias,
+        fmt.minutos(x.totais.bancoCreditoMin - x.totais.bancoDebitoMin),
       ]),
     ]);
   };
@@ -144,7 +146,7 @@ function Resumo({ linhas, carregando, periodo }: { linhas?: LinhaResumo[]; carre
         <thead className="border-b border-borda text-left text-xs text-texto-suave">
           <tr>
             <th className="px-5 py-3 font-medium">Colaborador</th>
-            {['Previsto', 'Trabalhado', 'Abonado', 'Extras', 'Débito', 'Noturno', 'Faltas', 'Incons.'].map((h) => (
+            {['Previsto', 'Trabalhado', 'Abonado', 'Extras', 'Débito', 'Noturno', 'Faltas', 'Incons.', 'Banco'].map((h) => (
               <th key={h} className="px-3 py-3 text-right font-medium">
                 {h}
               </th>
@@ -169,6 +171,7 @@ function Resumo({ linhas, carregando, periodo }: { linhas?: LinhaResumo[]; carre
                 {l.totais.faltasJustificadas ? <span className="text-texto-suave"> +{l.totais.faltasJustificadas}j</span> : ''}
               </td>
               <td className="px-3 text-right">{l.totais.inconsistencias ? <span className="text-amber-700">{l.totais.inconsistencias}</span> : ''}</td>
+              <td className="px-3 text-right">{l.totais.bancoCreditoMin || l.totais.bancoDebitoMin ? fmt.minutos(l.totais.bancoCreditoMin - l.totais.bancoDebitoMin) : ''}</td>
             </tr>
           ))}
         </tbody>
@@ -183,10 +186,11 @@ function Resumo({ linhas, carregando, periodo }: { linhas?: LinhaResumo[]; carre
             <td className="px-3 text-right">{fmt.minutos(soma('noturnoReduzidoMin'))}</td>
             <td className="px-3 text-right">{soma('faltas')}</td>
             <td className="px-3 text-right">{soma('inconsistencias')}</td>
+            <td className="px-3 text-right">{fmt.minutos(soma('bancoCreditoMin') - soma('bancoDebitoMin'))}</td>
           </tr>
         </tfoot>
       </table>
-      <p className="px-5 py-3 text-xs text-texto-suave">Faltas: "+Nj" são faltas justificadas sem abono. Noturno em horas reduzidas (52min30s).</p>
+      <p className="px-5 py-3 text-xs text-texto-suave">Faltas: "+Nj" são faltas justificadas sem abono. Noturno em horas reduzidas (52min30s). Banco: movimento do período (créditos menos débitos); o saldo acumulado fica na tela Banco de horas.</p>
     </Cartao>
   );
 }
@@ -257,7 +261,7 @@ function Espelhos({ lista, carregando, periodo }: { lista?: CartaoResp[]; carreg
                   <td className="pr-2 text-right">{d.apuracao.abonadoMin ? fmt.minutos(d.apuracao.abonadoMin) : ''}</td>
                   <td className="pr-2 text-right">{d.apuracao.extrasMin ? fmt.minutos(d.apuracao.extrasMin) : ''}</td>
                   <td className="pr-2 text-right">{d.apuracao.debitoMin ? fmt.minutos(d.apuracao.debitoMin) : ''}</td>
-                  <td>{[d.feriado, ...d.abonos.map((a) => a.justificativa), ['NORMAL', 'FUTURO', 'EM_ANDAMENTO'].includes(d.apuracao.situacao) ? null : SITUACAO[d.apuracao.situacao]?.rotulo].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ')}</td>
+                  <td>{[d.feriado, d.afastamento ? ROTULO_AFASTAMENTO[d.afastamento.tipo] : null, ...d.abonos.map((a) => a.justificativa), ['NORMAL', 'FUTURO', 'EM_ANDAMENTO'].includes(d.apuracao.situacao) ? null : SITUACAO[d.apuracao.situacao]?.rotulo].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ')}</td>
                 </tr>
               ))}
             </tbody>

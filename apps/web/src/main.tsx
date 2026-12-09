@@ -5,6 +5,10 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './auth';
 import { Layout } from './components/Layout';
 import './index.css';
+import { Afastamentos } from './pages/Afastamentos';
+import { BancoHoras } from './pages/BancoHoras';
+import { Fechamentos, MeusEspelhos } from './pages/Fechamentos';
+import { MinhasSolicitacoes, Solicitacoes } from './pages/Solicitacoes';
 import { CartaoPonto } from './pages/CartaoPonto';
 import { ConfigurarMfa } from './pages/ConfigurarMfa';
 import { Colaboradores } from './pages/Colaboradores';
@@ -61,9 +65,16 @@ function Rotas() {
         <Route index element={gestor ? <Painel /> : <Navigate to="/meu-ponto" replace />} />
         <Route path="meu-ponto" element={<MeuPonto />} />
         <Route path="minha-conta" element={<MinhaConta />} />
+        <Route path="minhas-solicitacoes" element={<MinhasSolicitacoes />} />
+        <Route path="meus-espelhos" element={<MeusEspelhos />} />
         {gestor && (
           <>
             <Route path="cartao-ponto" element={<CartaoPonto />} />
+            <Route path="banco-horas" element={<BancoHoras />} />
+            <Route path="afastamentos" element={<Afastamentos />} />
+            <Route path="solicitacoes" element={<Solicitacoes />} />
+            <Route path="fechamentos" element={<Fechamentos />} />
+            <Route path="fechamentos/:id" element={<Fechamentos />} />
             <Route path="colaboradores" element={<Colaboradores />} />
             <Route path="horarios" element={<Horarios />} />
             <Route path="empresas" element={<Empresas />} />

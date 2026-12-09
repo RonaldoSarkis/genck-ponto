@@ -207,7 +207,75 @@ async function completar(clienteId: string) {
   }
   await prisma.justificativa.createMany({ data: JUSTIFICATIVAS_PADRAO.map((j) => ({ ...j, clienteId })), skipDuplicates: true });
   const atestado = await prisma.justificativa.findFirst({ where: { clienteId, nome: 'Atestado médico' } });
+  await prepararBancoDeHoras(clienteId);
+  await prepararFerias(clienteId);
+  await prepararSolicitacoes(clienteId);
   return { relogio, atestado };
+}
+
+/** Fase 2: regra de banco de horas com quatro colaboradores e um saldo trazido do "sistema anterior". Só na primeira vez. */
+async function prepararBancoDeHoras(clienteId: string) {
+  if (await prisma.regraBancoHoras.count({ where: { clienteId } })) return;
+  const regra = await prisma.regraBancoHoras.create({ data: { clienteId, nome: 'Acordo individual 6 meses', validadeMeses: 6, multiplicadorDescanso: 1 } });
+  await prisma.regraBancoHoras.create({ data: { clienteId, nome: 'Convenção coletiva 12 meses', validadeMeses: 12, multiplicadorDescanso: 2 } });
+  const admin = await prisma.usuario.findFirstOrThrow({ where: { clienteId, perfil: 'ADMIN' }, orderBy: { criadoEm: 'asc' } });
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const inicio = new Date(`${hoje}T00:00:00Z`);
+  inicio.setUTCDate(inicio.getUTCDate() - 21);
+  const membros = await prisma.colaborador.findMany({ where: { empresa: { clienteId }, cpf: { in: ['52998224725', '11144477735', '39053344705', '71428793860'] } } });
+  for (const c of membros) {
+    await prisma.colaborador.update({ where: { id: c.id }, data: { regraBancoId: regra.id, bancoInicio: inicio } });
+  }
+  const bruno = membros.find((c) => c.cpf === '11144477735');
+  if (bruno) {
+    await prisma.lancamentoBanco.create({
+      data: { colaboradorId: bruno.id, data: inicio, tipo: 'SALDO_INICIAL', minutos: 12 * 60, motivo: 'Saldo trazido do sistema anterior', autorId: admin.id },
+    });
+  }
+}
+
+/** Fase 2: férias programadas da Elisa (começam numa segunda, daqui a umas duas semanas). Só na primeira vez. */
+async function prepararFerias(clienteId: string) {
+  if (await prisma.afastamento.count({ where: { colaborador: { empresa: { clienteId } } } })) return;
+  const elisa = await prisma.colaborador.findFirst({ where: { empresa: { clienteId }, cpf: '71428793860' } });
+  const admin = await prisma.usuario.findFirst({ where: { clienteId, perfil: 'ADMIN' }, orderBy: { criadoEm: 'asc' } });
+  if (!elisa || !admin) return;
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const inicio = new Date(`${hoje}T00:00:00Z`);
+  inicio.setUTCDate(inicio.getUTCDate() + 14 + ((8 - inicio.getUTCDay()) % 7)); // segunda-feira
+  const fim = new Date(inicio);
+  fim.setUTCDate(fim.getUTCDate() + 19); // 20 dias
+  await prisma.afastamento.create({
+    data: { colaboradorId: elisa.id, tipo: 'FERIAS', inicio, fim, aquisitivoInicio: elisa.admissao, observacao: 'Primeira parte das férias', autorId: admin.id },
+  });
+}
+
+/** Fase 2: um pedido da Ana esperando o gestor, com o aviso no sino. Só na primeira vez. */
+async function prepararSolicitacoes(clienteId: string) {
+  if (await prisma.solicitacao.count({ where: { colaborador: { empresa: { clienteId } } } })) return;
+  const ana = await prisma.usuario.findFirst({ where: { clienteId, email: 'colaborador@demo.genck' }, include: { colaborador: true } });
+  const declaracao = await prisma.justificativa.findFirst({ where: { clienteId, nome: 'Declaração de comparecimento' } });
+  if (!ana?.colaborador || !declaracao) return;
+  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const dia = new Date(`${hoje}T00:00:00Z`);
+  dia.setUTCDate(dia.getUTCDate() - (dia.getUTCDay() === 1 ? 3 : dia.getUTCDay() === 0 ? 2 : 1)); // último dia útil
+  await prisma.solicitacao.create({
+    data: {
+      colaboradorId: ana.colaborador.id,
+      solicitanteId: ana.id,
+      tipo: 'ABONO',
+      justificativaId: declaracao.id,
+      dataInicio: dia,
+      dataFim: dia,
+      horaInicio: '14:00',
+      horaFim: '16:00',
+      motivo: 'Levei meu filho ao dentista; a declaração está com o RH',
+    },
+  });
+  const gestores = await prisma.usuario.findMany({ where: { clienteId, perfil: { in: ['ADMIN', 'GESTOR'] } }, select: { id: true } });
+  await prisma.notificacao.createMany({
+    data: gestores.map((g) => ({ usuarioId: g.id, titulo: 'Nova solicitação', texto: `${ana.colaborador!.nome} pediu justificativa.`, link: '/solicitacoes' })),
+  });
 }
 
 main()

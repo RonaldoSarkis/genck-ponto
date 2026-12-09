@@ -1,4 +1,12 @@
 import { Global, Module } from '@nestjs/common';
+import { AfastamentosController } from './afastamentos/afastamentos.controller';
+import { AfastamentosService } from './afastamentos/afastamentos.service';
+import { AbonosService } from './justificativas/abonos.service';
+import { NotificacoesController, NotificacoesService } from './notificacoes/notificacoes';
+import { SolicitacoesController } from './solicitacoes/solicitacoes.controller';
+import { FechamentoController } from './fechamento/fechamento.controller';
+import { ArquivosFiscaisController } from './afd/arquivos-fiscais.controller';
+import { BancoHorasController } from './banco-horas/banco-horas.controller';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -57,8 +65,17 @@ import { UsuariosController } from './usuarios/usuarios.controller';
     AfdController,
     JustificativasController,
     RelatoriosController,
+    BancoHorasController,
+    AfastamentosController,
+    SolicitacoesController,
+    NotificacoesController,
+    FechamentoController,
+    ArquivosFiscaisController,
   ],
   providers: [
+    NotificacoesService,
+    AfastamentosService,
+    AbonosService,
     PrismaService,
     AuditoriaService,
     EventosSegurancaService,

@@ -46,7 +46,7 @@ export class ColaboradoresController {
           : {}),
       },
       orderBy: { nome: 'asc' },
-      include: { empresa: { select: { razaoSocial: true } }, horario: { select: { nome: true } }, departamento: { select: { nome: true } } },
+      include: { empresa: { select: { razaoSocial: true } }, horario: { select: { nome: true } }, departamento: { select: { nome: true } }, regraBanco: { select: { id: true, nome: true } } },
     });
   }
 

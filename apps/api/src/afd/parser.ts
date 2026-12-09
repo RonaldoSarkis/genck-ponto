@@ -179,7 +179,7 @@ export function lerAfd(conteudo: string): ResultadoAfd {
     }
     if (nsrTxt === '999999999') continue; // trailer
     // Última linha do layout 671: assinatura digital em Base64, completada com espaços até 100 posições.
-    if (i === linhas.length - 1 && r.cabecalho?.layout === '671' && linhas[i].length <= 100 && /^[A-Za-z0-9+/]+={0,2}$/.test(l) && l.length >= 40) {
+    if (i === linhas.length - 1 && r.cabecalho?.layout === '671' && linhas[i].length <= 100 && (l === 'ASSINATURA_DIGITAL_EM_ARQUIVO_P7S' || (/^[A-Za-z0-9+/]+={0,2}$/.test(l) && l.length >= 40))) {
       r.assinado = true;
       continue;
     }
