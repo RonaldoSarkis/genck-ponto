@@ -12,17 +12,27 @@ apps/
   web/   Painel web e "Meu ponto" (React + Vite + Tailwind), instalável como PWA
 ```
 
-## O que já existe (Fase 1, em andamento)
+## O que já existe (Fase 1 concluída)
 
-- Login com e-mail e senha (Argon2 + JWT) e perfis ADMIN, GESTOR e COLABORADOR
+- Login com Argon2id, verificação em duas etapas (TOTP) obrigatória para gestores, sessões curtas e revogáveis, bloqueio contra força bruta
+- Perfis ADMIN, GESTOR e COLABORADOR com menor privilégio
 - Empresas, departamentos, colaboradores (validação de CPF) e horários por dia da semana
 - Registro de ponto pelo colaborador (REP-P) com geolocalização e **comprovante de registro**
 - Marcações **imutáveis**: NSR sequencial por empresa, hash encadeado e bloqueio de alteração no banco
 - Ajustes por **inclusão** ou **desconsideração**, sempre com motivo e autor
 - Cartão de ponto mensal com apuração diária: horas previstas e trabalhadas, extras, débitos, faltas, inconsistências, adicional noturno com hora reduzida e tolerância diária (CLT art. 58, §1º)
 - Painel com resumo do dia e trilha de auditoria
+- **Usuários**: "esqueci minha senha" por e-mail, cadastro de acessos pelo administrador, senha provisória com troca obrigatória, política de senha (NIST 800-63B), redefinir senha ou MFA, desbloquear
+- **Feriados**: cadastro e inclusão automática dos feriados nacionais do ano
+- **Relógios (REP)** e **importação de AFD** nos layouts da Portaria 671 e da antiga 1.510, com conferência de CRC-16, CNPJ e número de série e sem duplicar registros
+- **Justificativas e abonos** (atestado, declaração, folga compensatória...) por dia, período ou faixa de horário
+- **Relatórios**: resumo do período com exportação CSV e espelho de ponto para impressão/PDF
 
-## Como rodar localmente
+## Demo para testar no seu computador
+
+Veja [demo/LEIA-ME.md](demo/LEIA-ME.md): sobe tudo com um comando (Docker Desktop), já com dados de exemplo.
+
+## Como rodar localmente (desenvolvimento)
 
 Requisitos: Node 22, pnpm 10 e Docker (ou um PostgreSQL 16 local).
 
@@ -30,12 +40,13 @@ Requisitos: Node 22, pnpm 10 e Docker (ou um PostgreSQL 16 local).
 docker compose up -d              # PostgreSQL e Redis
 pnpm install
 cp apps/api/.env.example apps/api/.env
+# preencha JWT_SECRET (openssl rand -base64 48) e DATA_ENCRYPTION_KEY (openssl rand -base64 32)
 pnpm db:migrate                   # cria as tabelas
-pnpm db:seed                      # dados de demonstração
+pnpm db:seed                      # dados de demonstração (mostra uma senha gerada, uma única vez)
 pnpm dev                          # API em :3000 e painel em :5173
 ```
 
-Usuários de demonstração (somente desenvolvimento, senha definida em `SEED_SENHA`, padrão `genck123`):
+Usuários de demonstração (somente desenvolvimento; a senha vem de `SEED_SENHA` ou é gerada pelo seed). No primeiro acesso, o administrador precisa ativar a verificação em duas etapas:
 
 | E-mail | Perfil |
 |---|---|
@@ -45,13 +56,17 @@ Usuários de demonstração (somente desenvolvimento, senha definida em `SEED_SE
 ## Testes
 
 ```bash
-pnpm test     # regras de apuração
-pnpm lint     # checagem de tipos
+pnpm test                              # regras de apuração, TOTP e cifragem
+pnpm lint                              # checagem de tipos
+pnpm --filter @genck/api test:e2e      # testes de segurança ponta a ponta
 ```
+
+## Segurança
+
+Veja [SECURITY.md](SECURITY.md): proteções implementadas, evidências, riscos que ainda existem e o checklist de produção.
 
 ## Próximos passos
 
-- Fase 1: importação de AFD, feriados e relatórios, telas de usuários e permissões
 - Fase 2: banco de horas, solicitações com aprovação, afastamentos, férias, fechamento com assinatura, exportação para folha (Alterdata, Contimatic, Omie, Appdata, Domínio, Único, SCI Único), AFD/AEJ
 - Fase 3: relógios Control iD (iDClass 671/373, iDFlex, iDFace) e Henry, login Microsoft, reconhecimento facial
 

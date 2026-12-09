@@ -1,0 +1,10 @@
+{
+  "name": "Genck Ponto",
+  "short_name": "Genck Ponto",
+  "lang": "pt-BR",
+  "start_url": "/meu-ponto",
+  "display": "standalone",
+  "background_color": "#0A1725",
+  "theme_color": "#2044D6",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,124 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { apurarDia, apurarDiaEmAndamento, DIA_FUTURO, ResultadoApuracao } from '../apuracao/apuracao';
+import { datasEntre, diaSemanaDe, hhmmParaMin, minParaHhmm, partesLocais } from '../apuracao/tempo';
+import { PrismaService } from '../prisma/prisma.service';
+
+export interface MarcacaoCartao {
+  id: string;
+  hora: string;
+  tipo: 'ORIGINAL' | 'INCLUIDA';
+  nsr?: number;
+  origem?: string;
+  desconsiderada: boolean;
+  motivo?: string;
+}
+
+/** Limite de período por consulta, para proteger o servidor. */
+const MAX_DIAS = 62;
+
+@Injectable()
+export class CartaoService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async gerar(clienteId: string, colaboradorId: string, inicio: string, fim: string) {
+    const datas = datasEntre(inicio, fim, MAX_DIAS);
+    const colaborador = await this.prisma.colaborador.findFirst({
+      where: { id: colaboradorId, empresa: { clienteId } },
+      include: { empresa: true, horario: { include: { dias: true } } },
+    });
+    if (!colaborador) throw new NotFoundException('Colaborador não encontrado');
+
+    // Fuso de Brasília (UTC-3, sem horário de verão desde 2019) para os limites da consulta.
+    const de = new Date(`${datas[0]}T00:00:00-03:00`);
+    const ate = new Date(`${datas[datas.length - 1]}T23:59:59-03:00`);
+
+    const [marcacoes, ajustes, feriados, abonos] = await Promise.all([
+      this.prisma.marcacao.findMany({ where: { colaboradorId, dataHora: { gte: de, lte: ate } }, orderBy: { dataHora: 'asc' } }),
+      this.prisma.ajusteMarcacao.findMany({
+        where: { colaboradorId, OR: [{ dataHora: { gte: de, lte: ate } }, { marcacao: { dataHora: { gte: de, lte: ate } } }] },
+      }),
+      this.prisma.feriado.findMany({ where: { clienteId, data: { gte: new Date(`${datas[0]}T00:00:00Z`), lte: new Date(`${datas[datas.length - 1]}T00:00:00Z`) } } }),
+      this.prisma.abono.findMany({
+        where: { colaboradorId, canceladoEm: null, data: { gte: new Date(`${datas[0]}T00:00:00Z`), lte: new Date(`${datas[datas.length - 1]}T00:00:00Z`) } },
+        include: { justificativa: { select: { nome: true, abona: true } } },
+        orderBy: { criadoEm: 'asc' },
+      }),
+    ]);
+    const abonosPorDia = new Map<string, typeof abonos>();
+    for (const a of abonos) {
+      const k = a.data.toISOString().slice(0, 10);
+      abonosPorDia.set(k, [...(abonosPorDia.get(k) ?? []), a]);
+    }
+
+    const desconsideradas = new Map(ajustes.filter((a) => a.tipo === 'DESCONSIDERACAO').map((a) => [a.marcacaoId!, a.motivo]));
+    const porDia = new Map<string, Array<MarcacaoCartao & { minutos: number }>>();
+    const adicionar = (instante: Date, item: MarcacaoCartao) => {
+      const p = partesLocais(instante);
+      const lista = porDia.get(p.data) ?? [];
+      lista.push({ ...item, hora: minParaHhmm(p.minutos), minutos: p.minutos });
+      porDia.set(p.data, lista);
+    };
+    for (const m of marcacoes) {
+      adicionar(m.dataHora, { id: m.id, hora: '', tipo: 'ORIGINAL', nsr: m.nsr, origem: m.origem, desconsiderada: desconsideradas.has(m.id), motivo: desconsideradas.get(m.id) });
+    }
+    for (const a of ajustes.filter((x) => x.tipo === 'INCLUSAO' && x.dataHora)) {
+      adicionar(a.dataHora!, { id: a.id, hora: '', tipo: 'INCLUIDA', desconsiderada: false, motivo: a.motivo });
+    }
+    const feriadosSet = new Map(feriados.map((f) => [f.data.toISOString().slice(0, 10), f.descricao]));
+
+    const hoje = partesLocais(new Date()).data;
+    const totais = { previstoMin: 0, trabalhadoMin: 0, abonadoMin: 0, extrasMin: 0, debitoMin: 0, noturnoReduzidoMin: 0, faltas: 0, faltasJustificadas: 0, inconsistencias: 0 };
+    const dias = datas.map((data) => {
+      const diaSemana = diaSemanaDe(data);
+      const lista = (porDia.get(data) ?? []).sort((a, b) => a.minutos - b.minutos);
+      const jornadaDia = colaborador.horario?.dias.find((d) => d.diaSemana === diaSemana) ?? null;
+      const foraDoContrato =
+        data < colaborador.admissao.toISOString().slice(0, 10) ||
+        (colaborador.demissao && data > colaborador.demissao.toISOString().slice(0, 10));
+
+      const doDia = abonosPorDia.get(data) ?? [];
+      const abonam = doDia.filter((a) => a.justificativa.abona);
+      const entrada = {
+        abono: abonam.length
+          ? {
+              diaInteiro: abonam.some((a) => !a.inicio || !a.fim),
+              minutos: abonam.reduce((t, a) => t + (a.inicio && a.fim ? Math.max(hhmmParaMin(a.fim) - hhmmParaMin(a.inicio), 0) : 0), 0),
+            }
+          : undefined,
+        justificadoSemAbono: doDia.some((a) => !a.justificativa.abona),
+        marcacoes: lista.filter((m) => !m.desconsiderada).map((m) => m.minutos),
+        jornada: foraDoContrato ? { folga: true } : jornadaDia,
+        feriado: feriadosSet.has(data),
+        toleranciaMinutos: colaborador.horario?.toleranciaMinutos ?? 10,
+      };
+      const apuracao: ResultadoApuracao =
+        data > hoje && !lista.length && !doDia.length ? DIA_FUTURO : data === hoje ? apurarDiaEmAndamento(entrada) : apurarDia(entrada);
+      totais.previstoMin += apuracao.previstoMin;
+      totais.trabalhadoMin += apuracao.trabalhadoMin;
+      totais.abonadoMin += apuracao.abonadoMin;
+      totais.extrasMin += apuracao.extrasMin;
+      totais.debitoMin += apuracao.debitoMin;
+      totais.noturnoReduzidoMin += apuracao.noturnoReduzidoMin;
+      if (apuracao.situacao === 'FALTA') totais.faltas++;
+      if (apuracao.situacao === 'FALTA_JUSTIFICADA') totais.faltasJustificadas++;
+      if (apuracao.inconsistente) totais.inconsistencias++;
+
+      return {
+        data,
+        diaSemana,
+        feriado: feriadosSet.get(data) ?? null,
+        marcacoes: lista.map(({ minutos: _m, ...resto }) => resto),
+        abonos: doDia.map((a) => ({ id: a.id, justificativa: a.justificativa.nome, abona: a.justificativa.abona, inicio: a.inicio, fim: a.fim, observacao: a.observacao })),
+        apuracao,
+      };
+    });
+
+    return {
+      colaborador: { id: colaborador.id, nome: colaborador.nome, cpf: colaborador.cpf, matricula: colaborador.matricula, horario: colaborador.horario?.nome ?? null },
+      empresa: { razaoSocial: colaborador.empresa.razaoSocial, cnpj: colaborador.empresa.cnpj },
+      periodo: { inicio: datas[0], fim: datas[datas.length - 1] },
+      dias,
+      totais,
+    };
+  }
+}

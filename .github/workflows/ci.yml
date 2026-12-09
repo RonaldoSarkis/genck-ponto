@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Menor privilégio: o fluxo só lê o repositório.
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: genck
+          POSTGRES_PASSWORD: genck
+          POSTGRES_DB: genck_ponto
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://genck:genck@localhost:5432/genck_ponto?schema=public
+      DATABASE_URL_ADMIN: postgresql://genck:genck@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Gera o cliente do Prisma (tipos usados no lint e no build)
+        run: pnpm --filter @genck/api exec prisma generate
+      - name: Dependências sem vulnerabilidades conhecidas
+        run: pnpm audit --audit-level=moderate
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+      - name: Testes de segurança ponta a ponta
+        run: pnpm --filter @genck/api test:e2e
+
+  segredos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Varredura de segredos no histórico (gitleaks)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.2 git /repo --redact --verbose

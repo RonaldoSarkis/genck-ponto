@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Valores de exemplo e de teste, que não são credenciais reais"
+paths = ['''apps/api/\.env\.example''']
