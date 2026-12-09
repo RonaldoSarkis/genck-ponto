@@ -3,6 +3,8 @@ import { OrigemMarcacao, Prisma, TipoAjuste } from '@prisma/client';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { UsuarioLogado } from '../common/auth';
 import { PrismaService } from '../prisma/prisma.service';
+import { partesLocais } from '../apuracao/tempo';
+import { garantirPeriodoAberto } from '../fechamento/periodo';
 import { hashMarcacao } from './integridade';
 
 @Injectable()
@@ -99,8 +101,11 @@ export class MarcacoesService {
       if (!dados.marcacaoId) throw new BadRequestException('Informe a marcação a desconsiderar');
       const m = await db.marcacao.findFirst({ where: { id: dados.marcacaoId, colaboradorId: colaborador.id } });
       if (!m) throw new NotFoundException('Marcação não encontrada');
+      await garantirPeriodoAberto(db, colaborador.id, partesLocais(m.dataHora).data);
     } else if (!dados.dataHora) {
       throw new BadRequestException('Informe a data e hora da marcação incluída');
+    } else {
+      await garantirPeriodoAberto(db, colaborador.id, partesLocais(dados.dataHora).data);
     }
 
     const ajuste = await db.ajusteMarcacao.create({

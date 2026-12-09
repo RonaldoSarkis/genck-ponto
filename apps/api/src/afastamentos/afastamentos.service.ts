@@ -4,6 +4,7 @@ import { periodosAquisitivos, validarFerias } from '../apuracao/ferias';
 import { partesLocais } from '../apuracao/tempo';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { UsuarioLogado } from '../common/auth';
+import { garantirPeriodoAberto } from '../fechamento/periodo';
 import { PrismaService } from '../prisma/prisma.service';
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -35,6 +36,7 @@ export class AfastamentosService {
     if (!c) throw new NotFoundException('Colaborador não encontrado');
     if (dados.inicio < iso(c.admissao)) throw new BadRequestException('O início é anterior à admissão');
     if (c.demissao && dados.fim > iso(c.demissao)) throw new BadRequestException('O fim é posterior à demissão');
+    await garantirPeriodoAberto(db, c.id, dados.inicio, dados.fim);
 
     const sobreposto = await db.afastamento.findFirst({
       where: { colaboradorId: c.id, canceladoEm: null, inicio: { lte: dia(dados.fim) }, fim: { gte: dia(dados.inicio) } },

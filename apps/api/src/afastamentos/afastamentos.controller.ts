@@ -5,6 +5,7 @@ import { partesLocais } from '../apuracao/tempo';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
+import { garantirPeriodoAberto } from '../fechamento/periodo';
 import { PrismaService } from '../prisma/prisma.service';
 import { AfastamentosService } from './afastamentos.service';
 
@@ -103,6 +104,7 @@ export class AfastamentosController {
     const a = await this.prisma.afastamento.findFirst({ where: { id, colaborador: { empresa: { clienteId: u.clienteId } } } });
     if (!a) throw new NotFoundException('Afastamento não encontrado');
     if (a.canceladoEm) throw new ConflictException('Este afastamento já foi cancelado');
+    await garantirPeriodoAberto(this.prisma, a.colaboradorId, iso(a.inicio), iso(a.fim));
     await this.prisma.afastamento.update({ where: { id }, data: { canceladoEm: new Date(), canceladoPorId: u.sub } });
     await this.auditoria.registrar(u, 'cancelar', 'afastamento', id);
   }

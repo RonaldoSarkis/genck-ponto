@@ -24,7 +24,7 @@ beforeAll(async () => {
   const prisma = new PrismaClient({ datasourceUrl: URL_BANCO });
   const base = await prisma.usuario.findUniqueOrThrow({ where: { email: 'admin@genck.local' } });
   await prisma.usuario.create({ data: { clienteId: base.clienteId, nome: 'Admin AFD', email: 'admin.afd@genck.local', perfil: 'ADMIN', senhaHash: await argon2.hash(SENHA) } });
-  empresaId = (await prisma.empresa.findFirstOrThrow({ where: { clienteId: base.clienteId } })).id;
+  empresaId = (await prisma.empresa.findFirstOrThrow({ where: { clienteId: base.clienteId, cnpj: '11222333000181' } })).id;
   await prisma.$disconnect();
   token = (await entrar('admin.afd@genck.local')).token;
 });

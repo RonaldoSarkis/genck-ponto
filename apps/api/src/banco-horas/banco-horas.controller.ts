@@ -5,6 +5,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { CartaoService } from '../cartao/cartao.service';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
+import { garantirPeriodoAberto } from '../fechamento/periodo';
 import { PrismaService } from '../prisma/prisma.service';
 
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use AAAA-MM-DD');
@@ -164,6 +165,7 @@ export class BancoHorasController {
   ) {
     const c = await this.colaborador(u, colaboradorId);
     if (!c.regraBancoId) throw new ConflictException('O colaborador não está no banco de horas');
+    await garantirPeriodoAberto(this.prisma, colaboradorId, dados.data);
     const l = await this.prisma.lancamentoBanco.create({
       data: { colaboradorId, data: new Date(`${dados.data}T00:00:00Z`), tipo: dados.tipo, minutos: dados.minutos, motivo: dados.motivo, autorId: u.sub },
     });
@@ -178,6 +180,7 @@ export class BancoHorasController {
     const l = await this.prisma.lancamentoBanco.findFirst({ where: { id, colaborador: { empresa: { clienteId: u.clienteId } } } });
     if (!l) throw new NotFoundException('Lançamento não encontrado');
     if (l.canceladoEm) throw new ConflictException('Este lançamento já foi cancelado');
+    await garantirPeriodoAberto(this.prisma, l.colaboradorId, l.data.toISOString().slice(0, 10));
     await this.prisma.lancamentoBanco.update({ where: { id }, data: { canceladoEm: new Date(), canceladoPorId: u.sub } });
     await this.auditoria.registrar(u, 'cancelar', 'banco_horas', id);
   }

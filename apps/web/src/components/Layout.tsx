@@ -1,4 +1,4 @@
-import { Building2, ClipboardList, Inbox, Plane, Scale, CalendarClock, CalendarOff, Clock, FileBarChart, FileCheck, HardDrive, Fingerprint, LayoutDashboard, LogOut, Menu, ShieldCheck, UserCircle, Users, X } from 'lucide-react';
+import { Building2, ClipboardList, FileSignature, Inbox, Lock, Plane, Scale, CalendarClock, CalendarOff, Clock, FileBarChart, FileCheck, HardDrive, Fingerprint, LayoutDashboard, LogOut, Menu, ShieldCheck, UserCircle, Users, X } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth';
@@ -9,6 +9,7 @@ const MENU = [
   { para: '/', rotulo: 'Painel', icone: LayoutDashboard, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/cartao-ponto', rotulo: 'Cartão de ponto', icone: CalendarClock, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/solicitacoes', rotulo: 'Solicitações', icone: Inbox, perfis: ['ADMIN', 'GESTOR'] },
+  { para: '/fechamentos', rotulo: 'Fechamento', icone: Lock, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/banco-horas', rotulo: 'Banco de horas', icone: Scale, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/afastamentos', rotulo: 'Férias e afastamentos', icone: Plane, perfis: ['ADMIN', 'GESTOR'] },
   { para: '/colaboradores', rotulo: 'Colaboradores', icone: Users, perfis: ['ADMIN', 'GESTOR'] },
@@ -21,6 +22,7 @@ const MENU = [
   { para: '/usuarios', rotulo: 'Usuários', icone: ShieldCheck, perfis: ['ADMIN'] },
   { para: '/meu-ponto', rotulo: 'Meu ponto', icone: Fingerprint, perfis: ['ADMIN', 'GESTOR', 'COLABORADOR'] },
   { para: '/minhas-solicitacoes', rotulo: 'Minhas solicitações', icone: ClipboardList, perfis: ['ADMIN', 'GESTOR', 'COLABORADOR'], vinculado: true },
+  { para: '/meus-espelhos', rotulo: 'Meus espelhos', icone: FileSignature, perfis: ['ADMIN', 'GESTOR', 'COLABORADOR'], vinculado: true },
   { para: '/minha-conta', rotulo: 'Minha conta', icone: UserCircle, perfis: ['ADMIN', 'GESTOR', 'COLABORADOR'] },
 ];
 

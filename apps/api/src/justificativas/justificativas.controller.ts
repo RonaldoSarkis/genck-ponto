@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { Perfis, Usuario, UsuarioLogado } from '../common/auth';
 import { ZodPipe } from '../common/zod.pipe';
+import { garantirPeriodoAberto } from '../fechamento/periodo';
 import { PrismaService } from '../prisma/prisma.service';
 import { AbonosService } from './abonos.service';
 
@@ -102,6 +103,7 @@ export class JustificativasController {
     const a = await this.prisma.abono.findFirst({ where: { id, colaborador: { empresa: { clienteId: u.clienteId } } } });
     if (!a) throw new NotFoundException('Abono não encontrado');
     if (a.canceladoEm) throw new ConflictException('Este abono já foi cancelado');
+    await garantirPeriodoAberto(this.prisma, a.colaboradorId, a.data.toISOString().slice(0, 10));
     await this.prisma.abono.update({ where: { id }, data: { canceladoEm: new Date(), canceladoPorId: u.sub } });
     await this.auditoria.registrar(u, 'cancelar', 'abono', id);
   }

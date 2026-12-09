@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { datasEntre } from '../apuracao/tempo';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { UsuarioLogado } from '../common/auth';
+import { garantirPeriodoAberto } from '../fechamento/periodo';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** Limite de dias por lançamento (períodos longos devem virar afastamento). */
@@ -39,6 +40,7 @@ export class AbonosService {
       throw new BadRequestException(`Lance no máximo ${MAX_DIAS} dias por vez`);
     }
     const dias = datasEntre(dados.dataInicio, fim);
+    await garantirPeriodoAberto(db, colaborador.id, dados.dataInicio, fim);
     if (simular) return { dias: dias.length };
 
     await db.abono.createMany({
